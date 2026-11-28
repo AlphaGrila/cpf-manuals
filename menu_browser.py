@@ -99,6 +99,10 @@ async def read_site(browser, sup, url, bnorm, models):
 
         base_opts = {s["i"]: s["opts"] for s in sels}
         make_sel = find_make(sels)
+        if os.environ.get("MB_DEBUG"):
+            print(f"    DEBUG {url}: {len(sels)} selects: " + " || ".join(
+                f"{s['name'][:20]}({len(s['opts'])}{',off' if s['disabled'] else ''}{',hidden' if not s['visible'] else ''}): "
+                f"{', '.join(s['opts'][:6])}" for s in sels[:8]), flush=True)
         if make_sel and not make_sel["disabled"]:
             await models_after_make(make_sel, set())
         else:

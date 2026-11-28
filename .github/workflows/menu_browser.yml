@@ -22,5 +22,6 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           MB_LIMIT: ${{ github.event.inputs.limit || '200' }}
           MB_ONLY: ${{ github.event.inputs.only || '' }}
+          MB_DEBUG: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
           MB_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
         run: python menu_browser.py
