@@ -38,8 +38,16 @@ async def options(page):
 
 
 async def choose(page, idx, label):
-    h = (await page.query_selector_all("select"))[idx]
-    await h.select_option(label=label)
+    """Pick an option by its text, also in hidden menus (styled pickers hide the real select)."""
+    ok = await page.evaluate("""([idx, label]) => {
+        const s = document.querySelectorAll('select')[idx]; if (!s) return false;
+        const o = Array.from(s.options).find(o => (o.textContent || '').trim() === label); if (!o) return false;
+        s.value = o.value; o.selected = true;
+        for (const ev of ['input', 'change']) s.dispatchEvent(new Event(ev, {bubbles: true}));
+        if (window.jQuery) { try { window.jQuery(s).trigger('change'); } catch (e) {} }
+        return true; }""", [idx, label])
+    if not ok:
+        raise ValueError("option not found")
     try:
         await page.wait_for_load_state("networkidle", timeout=6000)
     except Exception:
@@ -59,14 +67,15 @@ async def read_site(browser, sup, url, bnorm, models):
     page = await ctx.new_page()
     try:
         await page.goto(url, timeout=35000, wait_until="domcontentloaded")
-        await page.wait_for_timeout(3500)
+        await page.wait_for_timeout(4000)
         sels = await options(page)
 
         def find_make(ss):
             best = None
             for s in ss:
                 hits = [o for o in s["opts"] if norm(o) in bnorm]
-                if len(hits) >= 5 and (best is None or len(hits) > best[1]):
+                named = re.search(r"(?i)make|marque|brand|manufacturer", s["name"] or "")
+                if (len(hits) >= 5 or (named and len(hits) >= 3)) and (best is None or len(hits) > best[1]):
                     best = (s, len(hits))
             return best[0] if best else None
 
@@ -115,8 +124,12 @@ async def read_site(browser, sup, url, bnorm, models):
                         await choose(page, year_sel["i"], str(y))
                     except Exception:
                         continue
+                    await page.wait_for_timeout(1500)
                     ss = await options(page)
                     base_opts = {s["i"]: s["opts"] for s in ss}
+                    if os.environ.get("MB_DEBUG"):
+                        print(f"    DEBUG after year {y}: " + " || ".join(f"{s['name'][:20]}({len(s['opts'])}): "
+                              f"{', '.join(s['opts'][:6])}" for s in ss[:5]), flush=True)
                     ms = find_make(ss)
                     if ms:
                         await models_after_make(ms, {year_sel["i"]})
