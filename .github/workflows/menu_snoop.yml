@@ -5,6 +5,7 @@ on:
       sites: {description: 'comma separated', default: ''}
       pat: {description: 'regex alternatives', default: 'convermax|amfinder|ymm'}
       raw: {description: 'URLs to print raw', default: ''}
+      script: {description: 'script', default: 'tools/menu_snoop.py'}
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -13,4 +14,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - env: {RAW: '${{ github.event.inputs.raw }}', SITES: '${{ github.event.inputs.sites }}', PAT: '${{ github.event.inputs.pat }}', SUPABASE_URL: x, SUPABASE_SERVICE_KEY: x}
-        run: python tools/menu_snoop.py
+        run: python ${{ github.event.inputs.script || 'tools/menu_snoop.py' }}
