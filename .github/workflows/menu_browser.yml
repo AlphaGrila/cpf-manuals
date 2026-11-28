@@ -1,0 +1,26 @@
+name: Supplier vehicle menus in a browser (Step 12b, free, no AI)
+on:
+  schedule:
+    - cron: '13 19 * * *'
+  workflow_dispatch:
+    inputs:
+      limit: {description: 'Sites this run', default: '60'}
+      only: {description: 'Only sites containing this text', default: ''}
+      dry: {description: 'yes = report only', default: 'no'}
+concurrency: {group: menu-browser, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MB_LIMIT: ${{ github.event.inputs.limit || '200' }}
+          MB_ONLY: ${{ github.event.inputs.only || '' }}
+          MB_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+        run: python menu_browser.py
