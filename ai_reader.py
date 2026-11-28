@@ -126,7 +126,7 @@ def read_site(probe, sup, known, sc, budget, stats):
             skipped_new += 1                            # e.g. /2018-ram-promaster/ : newer car, no AI spent
             continue
         todo.append(u)
-    items, calls = [], 0
+    items, calls, ai_failed = [], 0, False
     for u in todo:
         if time.time() > DEADLINE or stats["stop"]:
             break
@@ -145,6 +145,7 @@ def read_site(probe, sup, known, sc, budget, stats):
             stats["fails"] = 0
         except gem.GeminiUnavailable as e:
             stats["fails"] += 1
+            ai_failed = True
             print(f"     AI unavailable ({e})", flush=True)
             if stats["fails"] >= 5:
                 stats["stop"] = True                    # free allowance used up: stop, carry on next night
@@ -172,7 +173,8 @@ def read_site(probe, sup, known, sc, budget, stats):
             items.append(c)
             found += 1
         time.sleep(max(0, GAP - (time.time() - t0)))
-    finished = pos >= len(urls)
+    stopped = ai_failed or stats["stop"] or time.time() > DEADLINE
+    finished = pos >= len(urls) and not stopped
     print(f"  {sup['name']}: {len(urls)} product pages listed; AI read {calls} (from #{start}); "
           f"kept {len(items)}; newer-car pages skipped {skipped_new}{'' if finished else ' (more next run)'}",
           flush=True)
@@ -214,7 +216,9 @@ def read_site(probe, sup, known, sc, budget, stats):
         live += res.get("promoted", 0)
         if not res.get("left") or not (res.get("promoted") or res.get("failed")):
             break
-    upd = {"ai_offset": pos, "ai_pages": (probe.get("ai_pages") or 0) + calls}
+    upd = {"ai_pages": (probe.get("ai_pages") or 0) + calls}
+    if not stopped:
+        upd["ai_offset"] = pos                          # only move on when every page was really read
     if finished:
         upd["ai_done_at"] = now()
     db.update("supplier_probe", upd, {"supplier_id": f"eq.{sup['id']}"})
