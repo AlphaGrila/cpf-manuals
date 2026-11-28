@@ -22,7 +22,7 @@ LIMIT = int(os.environ.get("MB_LIMIT") or 60)
 DRY = bool(os.environ.get("MB_DRY"))
 ONLY = os.environ.get("MB_ONLY")
 PER_SITE = int(os.environ.get("MB_PER_SITE") or 60)          # make choices per site
-YEARS = [1957, 1965, 1969, 1972, 1979, 1985, 1992, 1999]
+YEARS = [1965, 1972, 1985, 1998]
 SITE_SECS = int(os.environ.get("MB_SITE_SECS") or 240)
 DEADLINE = time.time() + 60 * float(os.environ.get("MB_MINUTES") or 300)
 
@@ -61,7 +61,7 @@ def is_years(opts):
     return len(ys) >= 5 and len(ys) >= 0.6 * len(opts)
 
 
-async def read_site(browser, sup, url, bnorm, models):
+async def read_site(browser, sup, url, bnorm, models, only_brand=None):
     found = []
     ctx = await browser.new_context(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                                     "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
@@ -80,10 +80,10 @@ async def read_site(browser, sup, url, bnorm, models):
                     best = (s, len(hits))
             return best[0] if best else None
 
-        async def models_after_make(make_sel, base):
+        async def models_after_make(make_sel, base, cap=PER_SITE):
             n, last = 0, None
             for o in make_sel["opts"]:
-                if n >= PER_SITE or time.time() > DEADLINE:
+                if n >= cap or time.time() > DEADLINE:
                     break
                 b = bnorm.get(norm(o))
                 if not b:
@@ -133,12 +133,28 @@ async def read_site(browser, sup, url, bnorm, models):
                               f"{', '.join(s['opts'][:6])}" for s in ss[:5]), flush=True)
                     ms = find_make(ss)
                     if ms:
-                        await models_after_make(ms, {year_sel["i"]})
+                        await models_after_make(ms, {year_sel["i"]}, cap=10)
+                    elif only_brand:                     # Year > Model picker on a one-make shop (e.g. Ford only)
+                        for s2 in ss:
+                            if s2["i"] == year_sel["i"] or is_years(s2["opts"]) or not re.search(r"(?i)model", s2["name"] or ""):
+                                continue
+                            opts = [x for x in s2["opts"] if not re.match(r"(?i)^(-+|select|choose|all|any|model|--)", x)]
+                            for x in opts:
+                                found.append({"supplier_id": sup["id"], "brand_id": only_brand, "kind": "model",
+                                              "option_text": x[:120], "page_url": url,
+                                              "on_our_list": norm(x) in models.get(only_brand, set())})
+                            break
     except Exception as e:
-        return found, f"{str(e)[:70]}"
+        return found, f"{str(e)[:70]}"   # (partial results kept)
     finally:
         await ctx.close()
-    return found, None
+    seen, out = set(), []
+    for f in found:
+        k = (f["brand_id"], norm(f["option_text"]))
+        if k not in seen:
+            seen.add(k)
+            out.append(f)
+    return out, None
 
 
 async def run():
@@ -158,6 +174,9 @@ async def run():
     if ONLY:
         todo = [p for p in probe if ONLY.lower() in (p.get("site") or "").lower()]
     sups = {s["id"]: s for s in db.select("suppliers", "id,name", limit=50000)}
+    sb = {}
+    for r in db.select("supplier_brands", "supplier_id,brand_id", limit=100000):
+        sb.setdefault(r["supplier_id"], set()).add(r["brand_id"])
     todo = [p for p in todo if p["supplier_id"] in sups][:LIMIT]
     print(f"{len(todo)} supplier sites to read this run", flush=True)
     total, with_models = [], 0
@@ -172,7 +191,8 @@ async def run():
             async with sem:
                 sup = sups[p["supplier_id"]]
                 try:
-                    found, err = await asyncio.wait_for(read_site(browser, sup, p["site"], bnorm, models), SITE_SECS)
+                    found, err = await asyncio.wait_for(read_site(browser, sup, p["site"], bnorm, models,
+                                                                 next(iter(sb[sup["id"]])) if len(sb.get(sup["id"], ())) == 1 else None), SITE_SECS)
                 except asyncio.TimeoutError:
                     found, err = [], f"stopped after {SITE_SECS}s"
                 makes = len({f["brand_id"] for f in found})
