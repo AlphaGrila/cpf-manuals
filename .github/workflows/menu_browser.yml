@@ -23,5 +23,6 @@ jobs:
           MB_LIMIT: ${{ github.event.inputs.limit || '200' }}
           MB_ONLY: ${{ github.event.inputs.only || '' }}
           MB_DEBUG: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+          MB_PER_SITE: ${{ github.event.inputs.dry == 'yes' && '12' || '60' }}
           MB_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
         run: python menu_browser.py

@@ -23,6 +23,7 @@ DRY = bool(os.environ.get("MB_DRY"))
 ONLY = os.environ.get("MB_ONLY")
 PER_SITE = int(os.environ.get("MB_PER_SITE") or 60)          # make choices per site
 YEARS = [1957, 1965, 1969, 1972, 1979, 1985, 1992, 1999]
+SITE_SECS = int(os.environ.get("MB_SITE_SECS") or 240)
 DEADLINE = time.time() + 60 * float(os.environ.get("MB_MINUTES") or 300)
 
 
@@ -49,7 +50,7 @@ async def choose(page, idx, label):
     if not ok:
         raise ValueError("option not found")
     try:
-        await page.wait_for_load_state("networkidle", timeout=6000)
+        await page.wait_for_load_state("networkidle", timeout=3000)
     except Exception:
         pass
     await page.wait_for_timeout(700)
@@ -170,7 +171,10 @@ async def run():
                 return
             async with sem:
                 sup = sups[p["supplier_id"]]
-                found, err = await read_site(browser, sup, p["site"], bnorm, models)
+                try:
+                    found, err = await asyncio.wait_for(read_site(browser, sup, p["site"], bnorm, models), SITE_SECS)
+                except asyncio.TimeoutError:
+                    found, err = [], f"stopped after {SITE_SECS}s"
                 makes = len({f["brand_id"] for f in found})
                 new = sum(1 for f in found if not f["on_our_list"])
                 print(f"  {sup['name'][:40]:40} {len(found):5} model names for {makes:3} makes, {new:4} not on our list"
