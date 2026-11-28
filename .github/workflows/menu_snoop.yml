@@ -1,0 +1,15 @@
+name: Menu snoop (dev tool)
+on:
+  workflow_dispatch:
+    inputs:
+      sites: {description: 'comma separated', default: ''}
+      pat: {description: 'regex alternatives', default: 'convermax|amfinder|ymm'}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - env: {SITES: '${{ github.event.inputs.sites }}', PAT: '${{ github.event.inputs.pat }}', SUPABASE_URL: x, SUPABASE_SERVICE_KEY: x}
+        run: python tools/menu_snoop.py
