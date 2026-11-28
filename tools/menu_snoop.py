@@ -14,3 +14,11 @@ for site in os.environ["SITES"].split(","):
     for m in list(re.finditer(r'<script[^>]+src=["\']([^"\']+)', page))[:40]:
         if re.search(os.environ.get("PAT", "convermax|amfinder|ymm"), m.group(1), re.I):
             print("SCRIPT", m.group(1))
+for u in [x for x in os.environ.get("RAW", "").split(",") if x.strip()]:
+    try:
+        final, body = sp.get(u.strip(), 3_000_000)
+        print("\n@@@@", final, len(body)); print(body[:2500])
+        for k in re.findall(r'"(?:fieldName|field|facetName|name)"\s*:\s*"([^"]{2,40})"', body)[:60]:
+            pass
+    except Exception as e:
+        print("@@@@", u, "failed", e)
