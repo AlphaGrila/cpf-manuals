@@ -44,8 +44,13 @@ def probe(row):
 
 
 def main():
-    sups = db.select("suppliers", "id,name,website_url", {"active": "eq.true"}, limit=5000)
-    sups = [s for s in sups if s.get("website_url")]
+    sups = db.select("suppliers", "id,name,active", limit=50000)
+    links = {}
+    for l in db.select("supplier_links", "supplier_id,url,link_type", limit=50000):
+        if l.get("url") and (l.get("link_type") == "homepage" or l["supplier_id"] not in links):
+            links[l["supplier_id"]] = l["url"]
+    sups = [{"id": s["id"], "website_url": links[s["id"]]} for s in sups
+            if s.get("active") is not False and s["id"] in links]
     print(f"{len(sups)} suppliers to probe", flush=True)
     out = []
     with ThreadPoolExecutor(8) as ex:
