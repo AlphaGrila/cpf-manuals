@@ -1,0 +1,35 @@
+name: Model list check - free Gemini clubs key (Step 11, flags only)
+on:
+  schedule:
+    - cron: '37 18 * * *'
+  workflow_dispatch:
+    inputs:
+      makes:
+        description: 'How many makes this run'
+        default: '120'
+      only:
+        description: 'Only these makes, comma separated (blank = all)'
+        default: ''
+      dry:
+        description: 'yes = report only, save nothing'
+        default: 'no'
+concurrency:
+  group: model-review
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_CLUBS_KEY }}
+          MR_MAKES: ${{ github.event.inputs.makes || '120' }}
+          MR_ONLY: ${{ github.event.inputs.only || '' }}
+          MR_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+        run: python model_review.py
