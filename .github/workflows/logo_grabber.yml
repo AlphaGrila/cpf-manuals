@@ -1,0 +1,23 @@
+name: Supplier logos - picture of the logo for Steve to check (free, no AI)
+on:
+  workflow_dispatch:
+    inputs:
+      limit: {description: 'Suppliers this run', default: '200'}
+      only: {description: 'Only suppliers whose name contains this', default: ''}
+      dry: {description: 'yes = report only', default: 'no'}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          LG_LIMIT: ${{ github.event.inputs.limit || '200' }}
+          LG_ONLY: ${{ github.event.inputs.only }}
+          LG_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+        run: python logo_grabber.py
