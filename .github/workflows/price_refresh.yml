@@ -1,0 +1,25 @@
+name: Price refresh - shop feeds nightly, other suppliers' pages a quarter per week (free, no AI)
+on:
+  schedule:
+    - cron: '41 9 * * *'     # feeds, 1:41am Pacific
+    - cron: '11 15 * * *'    # pages, 7:11am Pacific
+  workflow_dispatch:
+    inputs:
+      mode: {description: 'feeds or pages', default: 'feeds'}
+      limit: {description: 'pages mode: listings this run (blank = 1/28 of all)', default: ''}
+concurrency: {group: price-refresh, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          PR_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '11 15 * * *' && 'pages' || 'feeds') }}
+          PR_LIMIT: ${{ github.event.inputs.limit }}
+          PR_MINUTES: '310'
+        run: python price_refresh.py
