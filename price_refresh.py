@@ -74,7 +74,13 @@ def check(row):
         return {"id": row["listing_id"], "verified": False, "gone": e.code in (404, 410)}
     except Exception:
         return {"id": row["listing_id"], "verified": False, "gone": False}
+    import urllib.parse as up
+    if up.urlparse(final).path.rstrip("/").lower() != up.urlparse(row["url"]).path.rstrip("/").lower():
+        return {"id": row["listing_id"], "verified": False, "gone": False}   # sent to another page: don't trust it
     item = jl.parse(page, final)
+    cur = (row.get("currency") or "").upper()
+    if item and item.get("currency") and cur and item["currency"].upper() != cur:
+        item = None                                                        # page shows another currency
     if item and item.get("price"):
         return {"id": row["listing_id"], "price": item["price"], "in_stock": item.get("in_stock"),
                 "verified": True, "gone": False}
