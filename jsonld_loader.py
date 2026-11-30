@@ -216,7 +216,7 @@ def main():
     probes = db.select("supplier_probe", "supplier_id,site,product_urls,jsonld_price,loaded_at",
                        {"jsonld_price": "gte.2", "loaded_at": "is.null", "order": "product_urls.asc"}, limit=2000)
     sups = {s["id"]: s for s in db.select("suppliers", "id,name", {"active": "eq.true"}, limit=20000)}
-    known = {r["url"] for r in db.select("part_listings", "url", limit=500000) if r.get("url")}
+    known = {r["url"] for r in db.select("part_listings", "url", limit=5000000) if r.get("url")}
     print(f"{len(probes)} readable suppliers waiting", flush=True)
     stats, total = {"kept": 0}, 0
     for p in probes[:SUPPLIERS]:

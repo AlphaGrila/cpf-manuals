@@ -276,7 +276,7 @@ def main():
             step = len(feeds) / limit
             feeds = [feeds[int(i * step)] for i in range(limit)]
     sups = {s["id"]: s for s in db.select("suppliers", "id,name", {"active": "eq.true"}, limit=20000)}
-    known = {r["url"] for r in db.select("part_listings", "url", limit=200000) if r.get("url")}
+    known = {r["url"] for r in db.select("part_listings", "url", limit=5000000) if r.get("url")}
     stats = {"kept": 0}
     total = 0
     for f in feeds[:limit]:
