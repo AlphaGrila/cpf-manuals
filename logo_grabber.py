@@ -23,7 +23,7 @@ from supabase_client import db
 LIMIT = int(os.environ.get("LG_LIMIT") or 40)
 ONLY = os.environ.get("LG_ONLY")
 DRY = bool(os.environ.get("LG_DRY"))
-URL = os.environ["SUPABASE_URL"].rstrip("/")
+URL = db.url                                   # the helper knows the project address
 KEY = os.environ["SUPABASE_SERVICE_KEY"]
 
 FIND = """() => {
@@ -34,6 +34,8 @@ FIND = """() => {
   let pick = imgs.find(el => ok(el) && /logo|brand/.test(said(el)));
   if (!pick) { const home = Array.from(document.querySelectorAll('a[href="/"], a[href="./"], a[href="' + location.origin + '/"], a[href="' + location.origin + '"]'));
                for (const a of home) { const el = a.querySelector('img, svg'); if (el && ok(el)) { pick = el; break; } } }
+  if (!pick) { const boxes = Array.from(document.querySelectorAll('[class*="logo" i], [id*="logo" i]'));
+               pick = boxes.find(el => ok(el) && (el.querySelector('img,svg') || getComputedStyle(el).backgroundImage !== 'none')); }
   if (pick) { tag(pick, 1); return {how: 'page logo'}; }
   const icon = document.querySelector('link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"], link[rel="icon"][sizes="192x192"]');
   if (icon) return {how: 'app icon', href: new URL(icon.getAttribute('href'), location.href).href};
