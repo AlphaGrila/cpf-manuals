@@ -193,9 +193,19 @@ def load_supplier(feed, sup, known_urls, sc, stats):
         for it in sample:
             good += 1 if page_exists(it["url"]) else 0
             time.sleep(1.5)
-        print(f"  {sup['name']}: sample check {good}/25 pages OK")
+        print(f"  {sup['name']}: sample check {good}/25 pages OK", flush=True)
         if good >= 23:
             live = items
+        elif len(items) > 1500 and not os.environ.get("FL_SLOW"):
+            # 4 Dec 2026: checking every page of a big shop one by one took the whole night, the run was
+            # stopped before the shop was saved, and the next night started on it again. Set it aside for the
+            # slow job (FL_SLOW=1) so the other shops keep loading.
+            if not DRY:
+                db.update("supplier_feeds", {"load_note": f"needs slow page check: sample {good}/25 OK, {len(items)} products",
+                                             "load_note_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                          {"supplier_id": f"eq.{sup['id']}"})
+            print(f"  {sup['name']}: set aside for the slow page check ({len(items)} products)", flush=True)
+            return 0
     if live is None:
         with ThreadPoolExecutor(2 if kind == "shopify" else 4) as ex:
             ok = list(ex.map(lambda it: page_exists(it["url"]), items[:]))
@@ -258,8 +268,10 @@ def main():
     sc = _scope.load(db)
     limit = int(os.environ.get("FL_SUPPLIERS") or 20)
     only = os.environ.get("FL_ONLY")
-    feeds = db.select("supplier_feeds", "supplier_id,site,kind,products,last_loaded_at,loaded_products",
+    feeds = db.select("supplier_feeds", "supplier_id,site,kind,products,last_loaded_at,loaded_products,load_note",
                       {"kind": "not.is.null", "order": "products.asc"}, limit=5000)
+    # shops set aside for the slow page check only load in the slow job, and only those
+    feeds = [f for f in feeds if bool(f.get("load_note")) == bool(os.environ.get("FL_SLOW"))]
     if os.environ.get("FL_RELOAD"):    # shops that loaded short (throttled link checks)
         feeds = [f for f in feeds if f.get("last_loaded_at")
                  and (f.get("loaded_products") or 0) < 0.9 * (f.get("products") or 0)]
@@ -279,7 +291,12 @@ def main():
     known = {r["url"] for r in db.select("part_listings", "url", limit=5000000) if r.get("url")}
     stats = {"kept": 0}
     total = 0
+    t0 = time.time()
+    budget = float(os.environ.get("FL_MINUTES") or 300) * 60     # stop starting new shops in time to finish cleanly
     for f in feeds[:limit]:
+        if time.time() - t0 > budget:
+            print(f"Time budget used ({int(budget / 60)} min): stopping cleanly; the rest load next run", flush=True)
+            break
         if f["supplier_id"] in sups:
             total += load_supplier(f, sups[f["supplier_id"]], known, sc, stats)
     print(f"\nFeed loader: {total} parts saved{' (dry run: nothing saved)' if DRY else ''}. Totals: {stats}")
