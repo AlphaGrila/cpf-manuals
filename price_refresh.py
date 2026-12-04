@@ -30,7 +30,8 @@ LIMIT = int(os.environ.get("PR_LIMIT") or 0)
 
 
 def feeds():
-    rows = db.select("supplier_feeds", "supplier_id,site,kind,status", limit=5000)
+    # 4 Dec 2026: "status" was never a column here, so this failed every night; only shops already loaded have prices to refresh
+    rows = db.select("supplier_feeds", "supplier_id,site,kind", {"kind": "not.is.null", "last_loaded_at": "not.is.null"}, limit=5000)
     done = total_upd = total_chg = 0
     for f in rows:
         if time.time() > DEADLINE:
