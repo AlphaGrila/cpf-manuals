@@ -184,7 +184,7 @@ def load_supplier(feed, sup, known_urls, sc, stats):
     except Exception as e:
         print(f"  {sup['name']}: feed stopped early ({str(e)[:80]})")
     live = None
-    if kind == "shopify" and len(items) > 40:
+    if len(items) > 40:                    # 4 Dec 2026 pm: sample check for every shop, not only Shopify
         # The shop's own products.json only lists published products, but Shopify blocks a fast
         # page-by-page check after ~60 pages. So check an even sample slowly; if 90%+ are fine, keep all.
         step = len(items) / 25
@@ -196,7 +196,7 @@ def load_supplier(feed, sup, known_urls, sc, stats):
         print(f"  {sup['name']}: sample check {good}/25 pages OK", flush=True)
         if good >= 23:
             live = items
-        elif len(items) > 1500 and not os.environ.get("FL_SLOW"):
+        elif len(items) > 200 and not os.environ.get("FL_SLOW"):   # 4 Dec pm: was 1500; a 1,000-page check still took hours
             # 4 Dec 2026: checking every page of a big shop one by one took the whole night, the run was
             # stopped before the shop was saved, and the next night started on it again. Set it aside for the
             # slow job (FL_SLOW=1) so the other shops keep loading.
