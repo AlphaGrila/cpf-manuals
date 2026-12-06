@@ -182,7 +182,14 @@ def read_site(probe, sup, known, sc, budget, stats):
             if fl.too_new(blob, sc):
                 stats["newer car only"] += 1
                 continue
-            c["image"] = img if c["url"] == pfinal else None
+            if MENU and c["url"] == pfinal:
+                # 6 Dec 2026: a list page holds many parts at one address, and the database keeps one listing per
+                # address. Link each part to the page and jump to its name (a text fragment; browsers that don't
+                # support it just open the page). The page's one picture is not this part's photo.
+                c["url"] = pfinal.split("#")[0] + "#:~:text=" + urllib.parse.quote(c["name"], safe="")
+                c["image"] = None
+            else:
+                c["image"] = img if c["url"] == pfinal else None
             known.add(c["url"]) if c["url"] != pfinal else None
             items.append(c)
             found += 1
