@@ -48,6 +48,29 @@ class SupabaseClient:
         # duplicate checks were silently missing the rest).
         page_size = 1000
         out, offset = [], int((filters or {}).get("offset", 0) or 0)
+        # 5 Dec 2026: big reads (e.g. all 276k listing links) went page by page with OFFSET, which re-reads
+        # every earlier row for each page and used up the database's disk allowance. When the caller sets no
+        # order or offset and wants more than one page, walk by id instead ("id greater than the last one").
+        if limit > page_size and not (filters or {}).get("order") and "offset" not in (filters or {}) \
+                and "id" not in (filters or {}):
+            cols = columns if columns == "*" or "id" in [c.strip() for c in columns.split(",")] else columns + ",id"
+            last = None
+            try:
+                while True:
+                    params = {"select": cols, "order": "id.asc", "limit": str(min(page_size, limit - len(out)))}
+                    for k, v in (filters or {}).items():
+                        params[k] = v
+                    if last is not None:
+                        params["id"] = f"gt.{last}"
+                    page = self._request("GET", f"/rest/v1/{table}", params=params) or []
+                    out.extend(page)
+                    if len(page) < page_size or len(out) >= limit:
+                        return out
+                    last = page[-1]["id"]
+            except Exception as e:
+                if "column" not in str(e) or "id" not in str(e) or out:
+                    raise
+                out = []                # table has no id column: fall back to the old way below
         while True:
             params = {"select": columns, "limit": str(min(page_size, limit - len(out)))}
             if filters:
