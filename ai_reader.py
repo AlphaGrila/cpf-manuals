@@ -264,7 +264,8 @@ def main():
     if ONLY:
         probes = [p for p in probes if ONLY.lower() in p["site"].lower()]
     sups = {s["id"]: s for s in db.select("suppliers", "id,name", {"active": "eq.true"}, limit=20000)}
-    known = {r["url"] for r in db.select("part_listings", "url", limit=5000000) if r.get("url")}
+    # menu mode only takes shops with no parts yet, so there are no known links to load (saves reading 586k rows)
+    known = set() if MENU else {r["url"] for r in db.select("part_listings", "url", limit=5000000) if r.get("url")}
     print(f"{len(probes)} suppliers waiting for the AI reader; up to {DAY_PAGES} pages tonight (free only)", flush=True)
     stats = {"kept": 0, "pages": 0, "not relevant": 0, "newer car only": 0, "fails": 0, "stop": False}
     for p in probes:
