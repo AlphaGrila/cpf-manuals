@@ -214,9 +214,12 @@ def read_site(probe, sup, known, sc, budget, stats):
         rows.append({
             "id": str(uuid.uuid4()), "name": it["name"], "description": None,
             "category_text": it.get("vehicles"), "item_type": fl.item_type(it["name"], it.get("vehicles")),
-            "brand_text": None, "model_text": None, "part_numbers": it["skus"],
+            # 6 Dec 2026: "vehicles" is what the page says THIS part fits, so it goes in model_text (the fit
+            # reader trusts model_text; feed_tags are treated as shop-wide tags and only used for model names)
+            "brand_text": None, "model_text": it.get("vehicles"), "part_numbers": it["skus"],
             "specifications": {"price": it["price"], "currency": it["currency"], "in_stock": it["in_stock"],
                                "image_url": it.get("image"), "vendor": None, "feed_tags": it.get("vehicles"),
+                               "model_text": it.get("vehicles"),
                                "read_from": "AI page reader (Gemini free)"},
             "image_urls": [it["image"]] if it.get("image") else [],
             "source_url": it["url"], "confidence": 0.75, "validation_status": "passed",
