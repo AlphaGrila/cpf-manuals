@@ -17,6 +17,9 @@ on:
       dry:
         description: 'yes = report only, save nothing'
         default: 'no'
+      menu:
+        description: 'yes = shops with no product pages: read their menu pages as lists of parts'
+        default: 'no'
 concurrency:
   group: ai-reader
   cancel-in-progress: false
@@ -37,5 +40,6 @@ jobs:
           AR_PER_SITE: ${{ github.event.inputs.per_site || '150' }}
           AR_ONLY: ${{ github.event.inputs.only || '' }}
           AR_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+          AR_MENU: ${{ github.event.inputs.menu == 'yes' && '1' || '' }}
           AR_MINUTES: '300'
         run: python ai_reader.py

@@ -31,6 +31,15 @@ GAP = float(os.environ.get("AR_GAP") or 7)                # seconds between AI c
 DRY = bool(os.environ.get("AR_DRY"))
 ONLY = os.environ.get("AR_ONLY")
 DEADLINE = time.time() + 60 * float(os.environ.get("AR_MINUTES") or 300)
+# 5 Dec 2026 (Steve: 1951 Hudson hood bumper missing): some shops (e.g. Wildrick, a Google Sites shop) have no
+# product pages at all - each menu page lists many parts with price and part number. MENU mode reads those pages.
+MENU = bool(os.environ.get("AR_MENU"))
+MENU_SKIP = re.compile(r"(?i)/(contact|about|blog|news|events?|gallery|photos?|polic|privacy|terms|faq|shipping|returns?|"
+                       r"cart|checkout|account|login|register|wishlist|search|sitemap|links?|history|testimonials?|"
+                       r"video|careers?|jobs?)(\b|/|$)|\.(pdf|jpg|jpeg|png|gif|zip)$")
+TEXT_CHARS = 40000 if MENU else 9000
+MAX_ITEMS = 150 if MENU else 40
+MAX_TOKENS = 16000 if MENU else 3000
 
 SYSTEM = """You read one web page from a classic / collector vehicle parts shop and list the parts for sale on it.
 Copy ONLY what the page text says. Never guess or invent anything.
@@ -44,7 +53,7 @@ Rules:
 - currency: the 3-letter code if the page shows it or a clear symbol (e.g. $ on a US shop = USD, £ = GBP, € = EUR).
 - part_numbers: only codes printed on the page for that part (SKU, part no., OEM no.). Otherwise [].
 - link: copy it exactly from the links list given; never make one up.
-- At most 40 items."""
+- At most MAXITEMS items.""".replace("MAXITEMS", str(MAX_ITEMS))
 
 STRIP = re.compile(r"(?is)<(script|style|noscript|svg|header|footer|nav|form)[^>]*>.*?</\1>")
 
@@ -60,7 +69,7 @@ def page_text(page, final):
     title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
     img = re.search(r'(?i)<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', page)
     t = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", STRIP.sub(" ", page)))).strip()
-    return (html.unescape(title.group(1)).strip() if title else ""), t[:9000], links, (img.group(1) if img else None)
+    return (html.unescape(title.group(1)).strip() if title else ""), t[:TEXT_CHARS], links, (img.group(1) if img else None)
 
 
 def numbers_in(text):
@@ -71,7 +80,7 @@ def words(t):
     return {w for w in re.findall(r"[a-z0-9]+", (t or "").lower()) if len(w) > 2}
 
 
-def checked(item, text, links, page_url, title=""):
+def checked(item, text, links, page_url, title="", list_page=False):
     """Apply the accuracy guards; return the cleaned item or None."""
     name = html.unescape(str(item.get("name") or "")).strip()
     if len(name) < 3 or name.split()[0].lower()[:6] not in text.lower():
@@ -93,7 +102,7 @@ def checked(item, text, links, page_url, title=""):
         url = link
     else:                                               # no link of its own: only the page's main product may use the page link
         nw, tw = words(name), words(title)
-        if not nw or len(nw & tw) / len(nw) < 0.5:
+        if not list_page and (not nw or len(nw & tw) / len(nw) < 0.5):
             return None                                 # e.g. "related products" on another product's page
         url = page_url
     cur = (item.get("currency") or "")[:3].upper() or None
@@ -112,8 +121,13 @@ def read_site(probe, sup, known, sc, budget, stats):
         return 0
     base = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(final))
     host = urllib.parse.urlparse(base).netloc.replace("www.", "")
-    urls = [u for u in dict.fromkeys(sp.sitemap_urls(base, home)) if host in u
-            and sp.PRODUCT_URL.search(urllib.parse.urlparse(u).path)]
+    if MENU:     # the shop's own menu pages (same site), each read as a list of parts
+        _t, _x, home_links, _i = page_text(home, final)
+        urls = [u for u in dict.fromkeys([final] + list(home_links)) if host in u
+                and not MENU_SKIP.search(urllib.parse.urlparse(u).path)][:80]
+    else:
+        urls = [u for u in dict.fromkeys(sp.sitemap_urls(base, home)) if host in u
+                and sp.PRODUCT_URL.search(urllib.parse.urlparse(u).path)]
     start = probe.get("ai_offset") or 0
     todo, skipped_new, pos = [], 0, start
     for u in urls[start:]:
@@ -141,7 +155,7 @@ def read_site(probe, sup, known, sc, budget, stats):
                "\n".join(f"{k} | {v}" for k, v in list(links.items())[:60]) + f"\n\nPage text:\n{text}"
         t0 = time.time()
         try:
-            out = json.loads(gem.message(SYSTEM, user, 3000))
+            out = json.loads(gem.message(SYSTEM, user, MAX_TOKENS))
             stats["fails"] = 0
         except gem.GeminiUnavailable as e:
             stats["fails"] += 1
@@ -157,8 +171,8 @@ def read_site(probe, sup, known, sc, budget, stats):
         calls += 1
         stats["pages"] += 1
         found = 0
-        for it in (out.get("items") or [])[:40] if isinstance(out, dict) else []:
-            c = checked(it, text, links, pfinal, title) if isinstance(it, dict) else None
+        for it in (out.get("items") or [])[:MAX_ITEMS] if isinstance(out, dict) else []:
+            c = checked(it, text, links, pfinal, title, MENU) if isinstance(it, dict) else None
             if not c or c["url"] in known:
                 continue
             blob = f"{c['name']} {c.get('vehicles') or ''}"
@@ -235,9 +249,17 @@ def main():
         print("No free Gemini key - nothing to do.")
         return 0
     sc = _scope.load(db)
-    probes = db.select("supplier_probe", "supplier_id,site,product_urls,jsonld_price,ai_offset,ai_pages,ai_done_at",
-                       {"product_urls": "gt.0", "ai_done_at": "is.null", "order": "ai_pages.asc.nullsfirst,product_urls.asc"},
-                       limit=2000)
+    if MENU:     # shops with no product pages found and no parts yet
+        probes = db.select("supplier_probe", "supplier_id,site,product_urls,jsonld_price,ai_offset,ai_pages,ai_done_at",
+                           {"reachable": "eq.true", "or": "(product_urls.is.null,product_urls.eq.0)",
+                            "ai_done_at": "is.null", "site": "neq.", "order": "ai_pages.asc.nullsfirst"}, limit=2000)
+        if ONLY:
+            probes = [p for p in probes if ONLY.lower() in p["site"].lower()]
+        probes = [p for p in probes if not db.select("part_listings", "id", {"supplier_id": f"eq.{p['supplier_id']}"}, limit=1)]
+    else:
+        probes = db.select("supplier_probe", "supplier_id,site,product_urls,jsonld_price,ai_offset,ai_pages,ai_done_at",
+                           {"product_urls": "gt.0", "ai_done_at": "is.null", "order": "ai_pages.asc.nullsfirst,product_urls.asc"},
+                           limit=2000)
     probes = [p for p in probes if (p.get("jsonld_price") or 0) < 2]
     if ONLY:
         probes = [p for p in probes if ONLY.lower() in p["site"].lower()]
