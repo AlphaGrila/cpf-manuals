@@ -38,7 +38,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}      # Grok reads first when set (Steve, 9 Dec 2026)
-          XAI_RUN_USD: '1'                              # most one nightly run may spend on Grok (about 1,300 pages, ~$30 a month)
+          XAI_RUN_USD: '5'                              # most one nightly run may spend on Grok (about 850 pages, 7-9 catalogues; $50 credit lasts ~10 nights)
+          MR_THREADS: '6'
           MR_HAIKU_USD: '0'          # no paid Claude backup: free Gemini only
           MR_SOURCE: ${{ github.event.inputs.source }}
           MR_LIMIT: ${{ github.event.inputs.limit || '50' }}

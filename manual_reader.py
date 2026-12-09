@@ -186,27 +186,28 @@ def read_piece(text, depth=0):
 def _read_piece_once(text):
     user = "Page text:\n\n" + text
     raw, by = None, "archive text + gemini"
-    # 9 Dec 2026 (Steve): Grok first when its key is set (cheap, fast, prepaid); free Gemini is the backup
-    if xai_client.enabled() and os.environ.get("MR_AI", "grok") == "grok" and not GROK_OUT["hit"]:
-        try:
-            raw, by = xai_client.message(SYSTEM, user, max_tokens=8000), "text + grok"
-        except xai_client.XaiUnavailable as e:
-            GROK_OUT["hit"] = True
-            print(f"      Grok unavailable ({str(e)[:80]}) - using the free Gemini key")
-    if not raw and gemini_client.enabled() and not GEMINI_OUT["hit"]:
+    # 9 Dec 2026 side-by-side test (20 pages): Gemini kept 746 checked lines, Grok 717 (714 the same), so the
+    # free Gemini allowance is used first each night and Grok (paid, prepaid credit) carries on when it runs out.
+    if gemini_client.enabled() and not GEMINI_OUT["hit"]:
         import time
         for attempt in range(3):          # a per-minute limit clears in seconds; the daily one does not
             try:
                 raw = gemini_client.message(SYSTEM, user, max_tokens=8000)
                 break
             except Exception as e:
-                if not re.search(r"429|RESOURCE_EXHAUSTED|quota", str(e), re.I):
+                if not re.search(r"429|RESOURCE_EXHAUSTED|quota|unavailable|HTTP 5", str(e), re.I):
                     break
                 if attempt == 2:
                     GEMINI_OUT["hit"] = True
-                    print("      Google's free daily allowance looks used up for today")
+                    print("      Google's free daily allowance looks used up for today - Grok carries on")
                 else:
-                    time.sleep(30)
+                    time.sleep(20)
+    if not raw and xai_client.enabled() and not GROK_OUT["hit"]:
+        try:
+            raw, by = xai_client.message(SYSTEM, user, max_tokens=8000), "text + grok"
+        except xai_client.XaiUnavailable as e:
+            GROK_OUT["hit"] = True
+            print(f"      Grok stopped ({str(e)[:80]})")
     if not raw:
         if claude.spent_usd >= HAIKU_CAP:
             raise BudgetStop(f"Claude cap ${HAIKU_CAP:.2f} reached")
