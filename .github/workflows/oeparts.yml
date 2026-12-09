@@ -1,0 +1,33 @@
+name: OeParts reader - classic parts tied to a model by their factory number (run by hand, free, no AI)
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: 'porsche (mercedes and vw/audi to come)'
+        default: 'porsche'
+      save:
+        description: 'yes = save to the database; no = test run, saves nothing'
+        default: 'no'
+      pages:
+        description: 'how many list pages to read (empty = all)'
+        default: ''
+      start:
+        description: 'first list page'
+        default: '1'
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          OE_BRAND: ${{ github.event.inputs.brand }}
+          OE_SAVE: ${{ github.event.inputs.save == 'yes' && '1' || '' }}
+          OE_PAGES: ${{ github.event.inputs.pages }}
+          OE_START: ${{ github.event.inputs.start }}
+        run: python oeparts_loader.py
