@@ -1,0 +1,24 @@
+name: Catalogue reader test - Grok vs free Gemini (run by hand, saves nothing)
+on:
+  workflow_dispatch:
+    inputs:
+      manuals: {description: 'How many catalogues', default: '5'}
+      pages: {description: 'Pages per catalogue', default: '4'}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pypdf
+      - env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          XAI_RUN_USD: '1'
+          CR_MANUALS: ${{ github.event.inputs.manuals }}
+          CR_PAGES: ${{ github.event.inputs.pages }}
+        run: python compare_readers.py 2>&1 | tee run_output.log

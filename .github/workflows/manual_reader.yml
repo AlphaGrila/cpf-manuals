@@ -37,10 +37,12 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}      # Grok reads first when set (Steve, 9 Dec 2026)
+          XAI_RUN_USD: '1'                              # most one nightly run may spend on Grok (about 1,300 pages, ~$30 a month)
           MR_HAIKU_USD: '0'          # no paid Claude backup: free Gemini only
           MR_SOURCE: ${{ github.event.inputs.source }}
           MR_LIMIT: ${{ github.event.inputs.limit || '50' }}
-          MR_PAGES: ${{ github.event.inputs.pages || '30' }}
+          MR_PAGES: ${{ github.event.inputs.pages || '120' }}
           MR_DRY: ${{ (github.event.inputs.dry == 'yes' || github.event.inputs.dry == 'show') && '1' || '' }}
           MR_NO_AI: ${{ github.event.inputs.dry == 'show' && '1' || '' }}
           MR_SHOW_PAGE: ${{ github.event.inputs.dry == 'show' && '1' || '' }}

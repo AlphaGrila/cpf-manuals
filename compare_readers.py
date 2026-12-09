@@ -1,0 +1,84 @@
+"""Side-by-side test: Grok vs the free Gemini reader on the same catalogue pages (9 Dec 2026). Saves nothing.
+
+For CR_MANUALS manuals (parts catalogues, most-searched makes first; supplier PDFs and Archive books),
+takes the CR_PAGES most parts-heavy pages of each, reads every page with both models, applies the same
+check as the real reader (part number and a description word must be on the page), and prints how many
+lines each kept, plus lines only one of them found.
+"""
+import os
+import re
+
+os.environ.setdefault("MR_HAIKU_USD", "0")
+import gemini_client
+import manual_reader as mr
+import xai_client
+from supabase_client import db
+
+N = int(os.environ.get("CR_MANUALS") or 5)
+P = int(os.environ.get("CR_PAGES") or 4)
+
+
+def kept(lines, page):
+    sq, words = mr.squash(page), set(re.findall(r"[a-z]{4,}", page.lower()))
+    out = set()
+    for ln in lines:
+        pn, desc = (ln.get("part_number") or "").strip(), (ln.get("description") or "").strip()
+        if len(mr.squash(pn)) >= 4 and mr.squash(pn) in sq and any(w in words for w in re.findall(r"[a-z]{4,}", desc.lower())):
+            out.add(mr.squash(pn))
+    return out
+
+
+def ask(fn, page):
+    out = []
+    for i in range(0, min(len(page), 12000), 6000):
+        raw = fn(mr.SYSTEM, "Page text:\n\n" + page[i:i + 6100], max_tokens=8000)
+        raw = re.sub(r"^```(json)?|```$", "", raw.strip()).strip()
+        data = mr.json.loads(raw)
+        out += [l for l in (data if isinstance(data, list) else data.get("lines", [])) if isinstance(l, dict)]
+    return out
+
+
+def main():
+    import demand_makes
+    docs = db.select("staging_documents", "id,title,source_url,source_kind,brand_text,document_type",
+                     {"validation_status": "eq.pending", "document_type": "eq.parts catalogue"}, limit=2000)
+    docs.sort(key=lambda d: (demand_makes.tier(d.get("brand_text")), d.get("source_kind") != "supplier_pdf"))
+    tot = {"grok": 0, "gemini": 0, "both": 0, "pages": 0}
+    used = 0
+    for d in docs:
+        if used >= N:
+            break
+        try:
+            text = mr.pdf_text(d["source_url"]) if d["source_kind"] == "supplier_pdf" else mr.archive_text(d["source_url"].rsplit("/", 1)[1])[0]
+        except Exception as e:
+            print(f"  skip {d['title'][:60]}: {str(e)[:60]}")
+            continue
+        if not text:
+            continue
+        pages = text.split("\f") if "\f" in text else [text[i:i + 4000] for i in range(0, len(text), 4000)]
+        best = sorted(range(len(pages)), key=lambda i: -len(mr.NUMBERISH.findall(pages[i].upper())))[:P]
+        best = [i for i in best if len(mr.NUMBERISH.findall(pages[i].upper())) >= 5]
+        if not best:
+            continue
+        used += 1
+        print(f"\n{d['brand_text'][:20]:20} {d['title'][:70]}")
+        for i in best:
+            try:
+                g = kept(ask(gemini_client.message, pages[i]), pages[i])
+            except Exception as e:
+                g = set(); print(f"    page {i + 1}: Gemini failed ({str(e)[:50]})")
+            try:
+                x = kept(ask(xai_client.message, pages[i]), pages[i])
+            except Exception as e:
+                x = set(); print(f"    page {i + 1}: Grok failed ({str(e)[:50]})")
+            tot["grok"] += len(x); tot["gemini"] += len(g); tot["both"] += len(x & g); tot["pages"] += 1
+            print(f"    page {i + 1}: Grok {len(x)} lines, Gemini {len(g)} lines, both {len(x & g)}"
+                  + (f"; only Grok e.g. {sorted(x - g)[:3]}" if x - g else "")
+                  + (f"; only Gemini e.g. {sorted(g - x)[:3]}" if g - x else ""))
+    print(f"\nTOTAL over {tot['pages']} pages: Grok {tot['grok']} checked lines, Gemini {tot['gemini']}, found by both {tot['both']}")
+    print(xai_client.summary())
+    print(gemini_client.summary())
+
+
+if __name__ == "__main__":
+    main()

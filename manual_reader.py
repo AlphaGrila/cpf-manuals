@@ -20,6 +20,7 @@ import sys
 import urllib.request
 
 import gemini_client
+import xai_client
 if os.environ.get("ANTHROPIC_API_KEY"):
     from anthropic_client import claude
 else:                                     # free-only copy: no Claude key, so no paid backup
@@ -145,7 +146,8 @@ def rows_text(words):
 
 STATS_P = {"pattern": 0, "ai": 0, "rows": 0}
 HAIKU_CAP = float(os.environ.get("MR_HAIKU_USD", "1.00"))   # most Claude may spend in one run
-GEMINI_OUT = {"hit": False}                                 # set once Google's free daily allowance is used up
+GEMINI_OUT = {"hit": False}
+GROK_OUT = {"hit": False}                                 # set once Google's free daily allowance is used up
 
 
 class BudgetStop(Exception):
@@ -177,7 +179,14 @@ def read_piece(text, depth=0):
 def _read_piece_once(text):
     user = "Page text:\n\n" + text
     raw, by = None, "archive text + gemini"
-    if gemini_client.enabled() and not GEMINI_OUT["hit"]:
+    # 9 Dec 2026 (Steve): Grok first when its key is set (cheap, fast, prepaid); free Gemini is the backup
+    if xai_client.enabled() and os.environ.get("MR_AI", "grok") == "grok" and not GROK_OUT["hit"]:
+        try:
+            raw, by = xai_client.message(SYSTEM, user, max_tokens=8000), "text + grok"
+        except xai_client.XaiUnavailable as e:
+            GROK_OUT["hit"] = True
+            print(f"      Grok unavailable ({str(e)[:80]}) - using the free Gemini key")
+    if not raw and gemini_client.enabled() and not GEMINI_OUT["hit"]:
         import time
         for attempt in range(3):          # a per-minute limit clears in seconds; the daily one does not
             try:
@@ -368,7 +377,7 @@ def main():
             db.insert("manual_lines", [{**k, "document_id": doc_id} for k in kept[j:j + 500]])
         db.update("staging_documents", {"validation_status": "passed", "promoted_id": doc_id}, {"id": f"eq.{s['id']}"})
     print(f"\nPattern reader: {STATS_P['pattern']} pages read free, {STATS_P['ai']} pages needed the AI; rows rebuilt for {STATS_P['rows']} manuals")
-    print(f"\n{done} manuals read. Gemini: {gemini_client.summary()}  Claude: ${claude.spent_usd:.2f}")
+    print(f"\n{done} manuals read. {xai_client.summary()}  Gemini: {gemini_client.summary()}  Claude: ${claude.spent_usd:.2f}")
 
 
 if __name__ == "__main__":
