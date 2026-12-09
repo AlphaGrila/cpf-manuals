@@ -62,6 +62,21 @@ def archive_text(identifier):
     return get(f"https://archive.org/download/{identifier}/{urllib.parse.quote(files[0])}").decode("utf-8", "replace"), meta
 
 
+def pdf_text(url):
+    """A supplier's catalogue PDF as page texts joined by form feeds (9 Dec 2026). Free: pypdf, no OCR."""
+    import io
+    from pypdf import PdfReader
+    data = get(url, cap=80_000_000)
+    reader = PdfReader(io.BytesIO(data))
+    pages = []
+    for pg in reader.pages[:600]:
+        try:
+            pages.append(pg.extract_text() or "")
+        except Exception:
+            pages.append("")
+    return "\f".join(pages)
+
+
 def archive_rows(identifier, meta, want):
     """Rebuild each page's rows from the word positions in the Archive's _djvu.xml.
     The plain text version lists table columns one after another, so a part number and its
@@ -237,7 +252,7 @@ def main():
     from supabase_client import db
     limit, max_pages, dry = int(os.environ.get("MR_LIMIT", "5")), int(os.environ.get("MR_PAGES", "40")), bool(os.environ.get("MR_DRY"))
     staged = db.select("staging_documents", "id,title,document_type,brand_text,resolved_brand_id,year_start,year_end,source_url,summary,validation_status,source_kind",
-                       {"validation_status": "eq.pending", "source_kind": "eq.archive"}, limit=50000)
+                       {"validation_status": "eq.pending", "source_kind": "in.(archive,supplier_pdf)"}, limit=50000)
     order = {"parts catalogue": 0, "interchange manual": 1, "shop manual": 2, "owner manual": 3}
     # one manual per make in turn, so the library covers many makes rather than one uploader's set
     staged.sort(key=lambda r: (order.get(r.get("document_type"), 9), r.get("brand_text") or ""))
@@ -246,14 +261,20 @@ def main():
         k = (order.get(r.get("document_type"), 9), r.get("brand_text"))
         turn[k] = turn.get(k, 0) + 1
         rank[r["id"]] = turn[k]
-    staged.sort(key=lambda r: (order.get(r.get("document_type"), 9), rank[r["id"]], r.get("brand_text") or ""))
+    # 9 Dec 2026 (Steve): most-searched makes first (Ford, Chevrolet, Dodge/Mopar, GM ...), then the rest
+    import demand_makes
+    bnames = {b["id"]: b["name"] for b in db.select("brands", "id,name", limit=5000)}
+    mk = lambda r: bnames.get(r.get("resolved_brand_id")) or r.get("brand_text") or ""
+    staged.sort(key=lambda r: (order.get(r.get("document_type"), 9) > 1, demand_makes.tier(mk(r)),
+                               order.get(r.get("document_type"), 9), rank[r["id"]], demand_makes.rank(mk(r))))
     done = 0
     for s in staged:
         if done >= limit:
             break
         ident = s["source_url"].rsplit("/", 1)[1]
+        is_pdf = s.get("source_kind") == "supplier_pdf"
         try:
-            text, meta = archive_text(ident)
+            text, meta = (pdf_text(s["source_url"]), None) if is_pdf else archive_text(ident)
         except Exception as e:
             print(f"  {s['title'][:60]}: download failed {str(e)[:80]}")
             continue
@@ -268,7 +289,7 @@ def main():
         scored = sorted(range(len(pages)), key=lambda i: -len(NUMBERISH.findall(pages[i].upper())))[:max_pages]
         kept, dropped, by = [], 0, ""
         todo_pages = [i for i in sorted(scored) if len(NUMBERISH.findall(pages[i].upper())) >= 5]
-        if todo_pages and not os.environ.get("MR_NO_ROWS"):
+        if todo_pages and not os.environ.get("MR_NO_ROWS") and not is_pdf:
             try:
                 rebuilt = archive_rows(ident, meta, set(todo_pages))
             except Exception as e:

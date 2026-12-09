@@ -127,14 +127,17 @@ def main():
         if len(n) >= 3:
             model_names.setdefault(m["brand_id"], set()).add(n.lower())
     # most important makes first: the more models we list for a make, the sooner it is searched
-    brands.sort(key=lambda b: (-len(model_names.get(b["id"], ())), b["name"].lower()))
+    # 9 Dec 2026 (Steve): the makes collectors search for most go first, then the rest by how many models we list
+    import demand_makes
+    brands.sort(key=lambda b: (demand_makes.rank(b["name"]), -len(model_names.get(b["id"], ())), b["name"].lower()))
     by_name = sorted(brands, key=lambda b: -len(b["name"]))   # longest first, so "Austin-Healey" beats "Austin"
     seen = {r["source_url"] for r in db.select("staging_documents", "source_url", limit=200000) if r.get("source_url")}
 
     row_id, state = (None, {}) if only or dry else load_progress(db)
-    if os.environ.get("AM_RESTART") or "pass" not in state:
+    if os.environ.get("AM_RESTART") or "pass" not in state or state.get("order") != "demand":
         state = {"pass": 0, "make_index": 0, "general_done": False,
-                 "sweep_started": datetime.date.today().isoformat(), "sweeps_done": state.get("sweeps_done", 0)}
+                 "sweep_started": datetime.date.today().isoformat(), "sweeps_done": state.get("sweeps_done", 0),
+                 "order": "demand"}
     elif state.get("last_make"):
         # find our place again by make name, in case makes were added or removed since the last run
         names = [b["name"] for b in brands]

@@ -1,0 +1,23 @@
+name: Supplier catalogue PDFs finder (free, no AI; most-searched makes first)
+on:
+  schedule:
+    - cron: '37 7 * * *'   # 11:37pm Pacific, before the nightly manual reader
+  workflow_dispatch:
+    inputs:
+      suppliers: {description: 'How many suppliers to look at', default: '200'}
+      dry: {description: 'yes = report only', default: 'no'}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SC_SUPPLIERS: ${{ github.event.inputs.suppliers || '200' }}
+          SC_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+        run: python supplier_catalogs.py 2>&1 | tee run_output.log
