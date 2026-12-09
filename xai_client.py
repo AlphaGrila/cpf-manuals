@@ -1,10 +1,10 @@
 """CPF - xAI Grok client (9 Dec 2026, Steve approved). Used to read parts-catalogue pages.
 
-Grok 4.1 Fast: $0.20 in / $0.50 out per million tokens (xAI prepaid credit, so it can never spend more
+Grok 4.20 (non-reasoning): $1.25 in / $2.50 out (4.1 Fast was not offered on Steve's key) per million tokens (xAI prepaid credit, so it can never spend more
 than the credit Steve loaded). OpenAI-style chat API at https://api.x.ai/v1. Returns JSON text, or raises
 XaiUnavailable so the caller can fall back to the free Gemini key.
   XAI_API_KEY   the key (GitHub secret)
-  XAI_MODEL     default grok-4-1-fast-non-reasoning (falls back to grok-4-1-fast-reasoning)
+  XAI_MODEL     default grok-4.20-0309-non-reasoning (falls back to grok-4.3)
   XAI_RUN_USD   most one run may spend (default 5)
 """
 import json
@@ -13,8 +13,8 @@ import time
 import urllib.error
 import urllib.request
 
-MODELS = [os.environ.get("XAI_MODEL") or "grok-4-1-fast-non-reasoning", "grok-4-1-fast-reasoning"]
-PRICE = (0.20, 0.50)
+MODELS = [os.environ.get("XAI_MODEL") or "grok-4.20-0309-non-reasoning", "grok-4.3"]
+PRICE = (1.25, 2.50)
 CAP = float(os.environ.get("XAI_RUN_USD") or 5)
 STATS = {"calls": 0, "ok": 0, "in": 0, "out": 0, "model": None}
 
