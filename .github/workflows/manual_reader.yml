@@ -13,6 +13,10 @@ on:
         description: 'Most parts-heavy pages to read per manual'
         required: false
         default: '40'
+      source:
+        description: 'Only this kind of manual: archive or supplier_pdf (empty = both)'
+        required: false
+        default: ''
       dry:
         description: 'Report only, save nothing (yes/no; show = no AI, print pages)'
         required: false
@@ -34,6 +38,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MR_HAIKU_USD: '0'          # no paid Claude backup: free Gemini only
+          MR_SOURCE: ${{ github.event.inputs.source }}
           MR_LIMIT: ${{ github.event.inputs.limit || '50' }}
           MR_PAGES: ${{ github.event.inputs.pages || '30' }}
           MR_DRY: ${{ (github.event.inputs.dry == 'yes' || github.event.inputs.dry == 'show') && '1' || '' }}

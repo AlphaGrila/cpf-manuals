@@ -252,7 +252,9 @@ def main():
     from supabase_client import db
     limit, max_pages, dry = int(os.environ.get("MR_LIMIT", "5")), int(os.environ.get("MR_PAGES", "40")), bool(os.environ.get("MR_DRY"))
     staged = db.select("staging_documents", "id,title,document_type,brand_text,resolved_brand_id,year_start,year_end,source_url,summary,validation_status,source_kind",
-                       {"validation_status": "eq.pending", "source_kind": "in.(archive,supplier_pdf)"}, limit=50000)
+                       {"validation_status": "eq.pending",
+                        "source_kind": f"eq.{os.environ['MR_SOURCE']}" if os.environ.get("MR_SOURCE") else "in.(archive,supplier_pdf)"},
+                       limit=50000)
     order = {"parts catalogue": 0, "interchange manual": 1, "shop manual": 2, "owner manual": 3}
     # one manual per make in turn, so the library covers many makes rather than one uploader's set
     staged.sort(key=lambda r: (order.get(r.get("document_type"), 9), r.get("brand_text") or ""))
