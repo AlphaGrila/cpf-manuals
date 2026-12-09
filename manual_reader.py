@@ -145,6 +145,13 @@ def rows_text(words):
 
 
 STATS_P = {"pattern": 0, "ai": 0, "rows": 0}
+# per reader: pages, lines kept, lines dropped by the check, seconds (Steve, 9 Dec 2026: compare Grok and Gemini)
+PER = {}
+
+
+def reader_of(by):
+    return "grok" if "grok" in by else "gemini" if "gemini" in by else "haiku" if "haiku" in by else "pattern" if "pattern" in by else "other"
+
 HAIKU_CAP = float(os.environ.get("MR_HAIKU_USD", "1.00"))   # most Claude may spend in one run
 GEMINI_OUT = {"hit": False}
 GROK_OUT = {"hit": False}                                 # set once Google's free daily allowance is used up
@@ -317,6 +324,14 @@ def main():
                     print("      |" + l[:110])
 
         def one(i):
+            import time as _t
+            t0 = _t.time()
+            res = _one(i)
+            if res[1] and res[1][1]:
+                PER.setdefault(reader_of(res[1][1]), {"pages": 0, "kept": 0, "dropped": 0, "secs": 0.0})["secs"] += _t.time() - t0
+            return res
+
+        def _one(i):
             lines, share = pattern_page(pages[i])
             if len(lines) >= 12 and share >= 0.5:          # the pattern explains this page: no AI needed
                 return i, (lines, "archive text + pattern"), None
@@ -343,6 +358,8 @@ def main():
                 continue
             by = by_i or by
             STATS_P["pattern" if by_i == "archive text + pattern" else "ai"] += 1
+            st = PER.setdefault(reader_of(by_i or ""), {"pages": 0, "kept": 0, "dropped": 0, "secs": 0.0})
+            st["pages"] += 1
             sq = squash(page)
             words = set(re.findall(r"[a-z]{4,}", page.lower()))
             for ln in lines:
@@ -350,7 +367,9 @@ def main():
                 ok = len(squash(pn)) >= 4 and squash(pn) in sq and any(w in words for w in re.findall(r"[a-z]{4,}", desc.lower()))
                 if not ok:
                     dropped += 1
+                    st["dropped"] += 1
                     continue
+                st["kept"] += 1
                 kept.append({"page": i + 1, "make": s.get("brand_text"), "part_number": pn[:60], "description": desc[:300],
                              "fits_text": (ln.get("fits") or "")[:300] or None,
                              "year_start": ln.get("year_start") if isinstance(ln.get("year_start"), int) else None,
@@ -377,6 +396,19 @@ def main():
             db.insert("manual_lines", [{**k, "document_id": doc_id} for k in kept[j:j + 500]])
         db.update("staging_documents", {"validation_status": "passed", "promoted_id": doc_id}, {"id": f"eq.{s['id']}"})
     print(f"\nPattern reader: {STATS_P['pattern']} pages read free, {STATS_P['ai']} pages needed the AI; rows rebuilt for {STATS_P['rows']} manuals")
+    if not dry and PER:
+        g_usd = (gemini_client.STATS["in"] * gemini_client.PRICE[0] + gemini_client.STATS["out"] * gemini_client.PRICE[1]) / 1e6
+        cost = {"grok": xai_client.spent(), "gemini": 0.0, "haiku": claude.spent_usd, "pattern": 0.0}
+        try:
+            db.insert("reader_runs", [{"reader": r, "pages": v["pages"], "lines_kept": v["kept"], "lines_dropped": v["dropped"],
+                                       "seconds": round(v["secs"], 1), "usd": round(cost.get(r, 0.0), 4), "manuals": done,
+                                       "model": (xai_client.STATS["model"] if r == "grok" else gemini_client.MODEL if r == "gemini"
+                                                 else None)} for r, v in PER.items()])
+        except Exception as e:
+            print(f"  (could not save reader stats: {str(e)[:80]})")
+        print("Reader comparison this run: " + "; ".join(
+            f"{r} {v['pages']} pages, {v['kept']} lines kept, {v['dropped']} dropped, {v['secs'] / max(1, v['pages']):.1f}s a page"
+            for r, v in PER.items()) + f" (Gemini at list price would be ${g_usd:.3f}; free tier $0)")
     print(f"\n{done} manuals read. {xai_client.summary()}  Gemini: {gemini_client.summary()}  Claude: ${claude.spent_usd:.2f}")
 
 
