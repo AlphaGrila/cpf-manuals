@@ -67,6 +67,13 @@ VEHICLE = re.compile(r"\b(car|cars|auto|automobile|automotive|motor|motors|truck
                      r"motorcycle|motorcycles|scooter|chassis|body|engine|passenger)\b", re.I)
 
 
+# 9 Dec 2026: "interchange" also matches data, road and railway books (209 of 219 found were those)
+INTERCHANGE_OK = re.compile(r"\b(parts?|hollander|auto|automobile|automotive|car|cars|truck|trucks|pickup|engine|motor|"
+                            r"chevy|small block|big-block|big block|bearing|seal|paint code)\b", re.I)
+INTERCHANGE_NOT = re.compile(r"\b(data|information|traffic|freight|railway|tape|edi|code for|ascii|"
+                             r"civil service|cultural|turnpike|highway|ramp|llc)\b", re.I)
+
+
 def search(q, rows, page=1):
     params = [("q", q + " AND mediatype:(texts)"), ("rows", str(rows)), ("page", str(page)), ("output", "json")] + \
              [("fl[]", f) for f in ("identifier", "title", "year", "date", "licenseurl", "rights", "imagecount")]
@@ -155,6 +162,8 @@ def main():
             return None
         kind = kind_of(title)
         if not kind:
+            return None
+        if kind == "interchange manual" and (not INTERCHANGE_OK.search(title) or INTERCHANGE_NOT.search(title)):
             return None
         if brand is None:                       # general interchange search: tie it to a make if the title names one
             brand = next((b for b in by_name if re.search(r"\b" + re.escape(b["name"]) + r"\b(?!-)", title, re.I)), None)

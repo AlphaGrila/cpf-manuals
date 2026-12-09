@@ -2,7 +2,8 @@ name: Manuals library - read part lines from free manuals
 
 on:
   schedule:
-    - cron: '47 8 * * *'      # nightly: up to 50 manuals; pattern reader first, then Gemini; free only: stops when Google's free daily allowance is used up
+    - cron: '47 8 * * *'      # 12:47am Pacific: pattern reader first, then free Gemini, then paid Gemini (Flex), then Grok
+    - cron: '47 20 * * *'     # 12:47pm Pacific: second run a day while the backlog is cleared (Steve, 9 Dec 2026)
   workflow_dispatch:
     inputs:
       limit:
@@ -22,6 +23,10 @@ on:
         required: false
         default: 'yes'
 
+concurrency:
+  group: manual-reader          # never two runs at once (they would read the same manual)
+  cancel-in-progress: false
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -37,13 +42,16 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_PAID_API_KEY: ${{ secrets.GEMINI_PAID_API_KEY }}   # separate Google project with billing; unused until Steve adds it
+          GEMINI_RUN_USD: '7'                           # most one run may spend on paid Gemini (two runs a day)
+          GEMINI_MONTH_USD: '200'                       # hard monthly ceiling (Steve, 9 Dec 2026)
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}      # Grok reads first when set (Steve, 9 Dec 2026)
           XAI_RUN_USD: '5'                              # most one nightly run may spend on Grok (about 850 pages, 7-9 catalogues; $50 credit lasts ~10 nights)
-          MR_THREADS: '6'
+          MR_THREADS: '8'
           MR_HAIKU_USD: '0'          # no paid Claude backup: free Gemini only
           MR_SOURCE: ${{ github.event.inputs.source }}
           MR_LIMIT: ${{ github.event.inputs.limit || '50' }}
-          MR_PAGES: ${{ github.event.inputs.pages || '120' }}
+          MR_PAGES: ${{ github.event.inputs.pages || '600' }}     # whole catalogue (pages with part numbers), not just the top 120
           MR_DRY: ${{ (github.event.inputs.dry == 'yes' || github.event.inputs.dry == 'show') && '1' || '' }}
           MR_NO_AI: ${{ github.event.inputs.dry == 'show' && '1' || '' }}
           MR_SHOW_PAGE: ${{ github.event.inputs.dry == 'show' && '1' || '' }}

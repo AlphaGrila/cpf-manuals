@@ -1,3 +1,11 @@
+## 2026-12-09 - Catch up the catalogue backlog in about two weeks (Steve: up to $200 a month)
+- Paid Gemini key added as a reader (GEMINI_PAID_API_KEY, a separate Google project with billing). Order is now: free pattern reader, free Gemini, paid Gemini on Google's Flex tier (half price, about 0.2 cents a page with gemini-3.1-flash-lite), then Grok as backup. Unused until the key is added.
+- Spending limits: $7 a run on paid Gemini, and a $200 monthly ceiling worked out from reader_runs before each run. The reader runs twice a day (12:47am and 12:47pm Pacific), never two at once.
+- Each catalogue is now read in full (up to 600 pages with part numbers) instead of only its 120 busiest pages.
+- Owner's handbooks (165) taken out of the reading queue: they carry no part numbers (marked needs_review, "skipped: owner manual").
+- The "interchange manual" queue was mostly not about vehicles: 209 of 219 were data, road, railway and similar books. They are set aside; 10 real ones stay (Hollander, Chevrolet small and big block, Chevy pickup, Fiero, Timken bearings and seals, paint codes). The finder now needs a vehicle or parts word in an interchange title and skips data/traffic/railway titles.
+- New shop_vs_parts.py + workflow (free, saves nothing): compares the part numbers in 10 shop manuals with the parts book for the same make, model and years.
+
 
 ## 2026-12-08 - Supplier menu job: not stopped, out of work
 - The menu reader only reads sites where the one-off probe (28 Nov) found a vehicle picker. It read all of those by 2 Dec. The 1,041 "waiting" sites had no picker on their home page, so there was nothing to read; they are now marked done (models_found 0) so the daily report stops counting them.

@@ -150,11 +150,12 @@ PER = {}
 
 
 def reader_of(by):
-    return "grok" if "grok" in by else "gemini" if "gemini" in by else "haiku" if "haiku" in by else "pattern" if "pattern" in by else "other"
+    return "grok" if "grok" in by else "gemini paid" if "gemini paid" in by else "gemini" if "gemini" in by else "haiku" if "haiku" in by else "pattern" if "pattern" in by else "other"
 
 HAIKU_CAP = float(os.environ.get("MR_HAIKU_USD", "1.00"))   # most Claude may spend in one run
 GEMINI_OUT = {"hit": False}
-GROK_OUT = {"hit": False}                                 # set once Google's free daily allowance is used up
+GROK_OUT = {"hit": False}
+PAID_OUT = {"hit": False}                                 # paid Gemini spend cap for this run reached
 
 
 class BudgetStop(Exception):
@@ -202,6 +203,16 @@ def _read_piece_once(text):
                     print("      Google's free daily allowance looks used up for today - Grok carries on")
                 else:
                     time.sleep(20)
+    # 9 Dec 2026 (Steve): paid Gemini (Flex, half price) reads the bulk once the free allowance is used up;
+    # about 0.2 cents a page against Grok's 0.6. Grok stays as the backup.
+    if not raw and gemini_client.paid_enabled() and not PAID_OUT["hit"]:
+        try:
+            raw, by = gemini_client.paid_message(SYSTEM, user, max_tokens=8000), "text + gemini paid"
+        except gemini_client.GeminiBudget as e:
+            PAID_OUT["hit"] = True
+            print(f"      {e} - Grok carries on")
+        except gemini_client.GeminiUnavailable as e:
+            print(f"      paid Gemini could not read this piece ({str(e)[:80]}) - Grok tries it")
     if not raw and xai_client.enabled() and not GROK_OUT["hit"]:
         try:
             raw, by = xai_client.message(SYSTEM, user, max_tokens=8000), "text + grok"
@@ -267,6 +278,14 @@ def squash(s):
 
 def main():
     from supabase_client import db
+    if gemini_client.paid_enabled():         # monthly ceiling for the paid key (Steve: about $200 a month)
+        import datetime
+        month = datetime.date.today().replace(day=1).isoformat()
+        used = sum(float(r.get("usd") or 0) for r in db.select("reader_runs", "usd",
+                   {"reader": "eq.gemini paid", "run_at": f"gte.{month}"}, limit=5000))
+        left = float(os.environ.get("GEMINI_MONTH_USD", "200")) - used
+        os.environ["GEMINI_RUN_USD"] = f"{max(0.0, min(float(os.environ.get('GEMINI_RUN_USD', '8')), left)):.2f}"
+        print(f"Paid Gemini: ${used:.2f} used this month; this run may spend up to ${os.environ['GEMINI_RUN_USD']}")
     limit, max_pages, dry = int(os.environ.get("MR_LIMIT", "5")), int(os.environ.get("MR_PAGES", "40")), bool(os.environ.get("MR_DRY"))
     staged = db.select("staging_documents", "id,title,document_type,brand_text,resolved_brand_id,year_start,year_end,source_url,summary,validation_status,source_kind",
                        {"validation_status": "eq.pending",
@@ -399,18 +418,19 @@ def main():
     print(f"\nPattern reader: {STATS_P['pattern']} pages read free, {STATS_P['ai']} pages needed the AI; rows rebuilt for {STATS_P['rows']} manuals")
     if not dry and PER:
         g_usd = (gemini_client.STATS["in"] * gemini_client.PRICE[0] + gemini_client.STATS["out"] * gemini_client.PRICE[1]) / 1e6
-        cost = {"grok": xai_client.spent(), "gemini": 0.0, "haiku": claude.spent_usd, "pattern": 0.0}
+        cost = {"grok": xai_client.spent(), "gemini": 0.0, "gemini paid": gemini_client.paid_spent(), "haiku": claude.spent_usd, "pattern": 0.0}
         try:
             db.insert("reader_runs", [{"reader": r, "pages": v["pages"], "lines_kept": v["kept"], "lines_dropped": v["dropped"],
                                        "seconds": round(v["secs"], 1), "usd": round(cost.get(r, 0.0), 4), "manuals": done,
                                        "model": (xai_client.STATS["model"] if r == "grok" else gemini_client.MODEL if r == "gemini"
+                                                 else gemini_client.PAID_MODEL if r == "gemini paid"
                                                  else None)} for r, v in PER.items()])
         except Exception as e:
             print(f"  (could not save reader stats: {str(e)[:80]})")
         print("Reader comparison this run: " + "; ".join(
             f"{r} {v['pages']} pages, {v['kept']} lines kept, {v['dropped']} dropped, {v['secs'] / max(1, v['pages']):.1f}s a page"
             for r, v in PER.items()) + f" (Gemini at list price would be ${g_usd:.3f}; free tier $0)")
-    print(f"\n{done} manuals read. {xai_client.summary()}  Gemini: {gemini_client.summary()}  Claude: ${claude.spent_usd:.2f}")
+    print(f"\n{done} manuals read. {xai_client.summary()}  {gemini_client.paid_summary()}  Gemini: {gemini_client.summary()}  Claude: ${claude.spent_usd:.2f}")
 
 
 if __name__ == "__main__":
