@@ -1,5 +1,8 @@
 name: Supplier vehicle-picker probe (Step 12a, free, no AI)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * 0'   # Sundays 1:23am Pacific: probe new suppliers, before the menu reader
 jobs:
   run:
     runs-on: ubuntu-latest

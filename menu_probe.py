@@ -49,13 +49,21 @@ def main():
     for l in db.select("supplier_links", "supplier_id,url,link_type", limit=50000):
         if l.get("url") and (l.get("link_type") == "homepage" or l["supplier_id"] not in links):
             links[l["supplier_id"]] = l["url"]
+    # 8 Dec 2026: weekly run probes only suppliers not probed before (new ones since the last run)
+    done = {r["supplier_id"] for r in db.select("supplier_menu_probe", "supplier_id", limit=50000)}
     sups = [{"id": s["id"], "website_url": links[s["id"]]} for s in sups
-            if s.get("active") is not False and s["id"] in links]
+            if s.get("active") is not False and s["id"] in links and s["id"] not in done]
     print(f"{len(sups)} suppliers to probe", flush=True)
     out = []
     with ThreadPoolExecutor(8) as ex:
         for r in ex.map(probe, sups):
             out.append(r)
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for r in out:
+        if not (r.get("systems") or r.get("note")):
+            # no vehicle picker on the home page: nothing for the menu reader to read, so it is
+            # not left counted as "waiting" in the daily report
+            r["menus_read_at"], r["models_found"] = now, 0
     for i in range(0, len(out), 200):
         db.insert("supplier_menu_probe", out[i:i + 200])
     tally = {}
