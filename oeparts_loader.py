@@ -27,6 +27,8 @@ import uuid
 from collections import Counter
 
 from supabase_client import db
+import gemini_client
+import json
 
 BRAND = os.environ.get("OE_BRAND", "porsche").lower()
 SAVE = os.environ.get("OE_SAVE") == "1"
@@ -114,17 +116,47 @@ def nice(name):
     return " ".join(w if any(c.isdigit() for c in w) else w.capitalize() for w in name.split())
 
 
+TR_SYS = """You translate Porsche factory parts-catalogue names (German dealer-system abbreviations in capitals, sometimes
+already English) into the short plain English name a classic-car owner would search for, e.g. "KETTENSPANNER" ->
+"Chain Tensioner", "OELSIEB" -> "Oil Strainer", "Z MOTOR LI VERDECKVERRIEGELUNG" -> "Convertible Top Lock Motor, Left",
+"DICHTUNG" -> "Gasket", "STOSSFAENGER" -> "Bumper". Keep part sides (left/right, front/rear), sizes and numbers.
+If a name is already English, just tidy its capitals. Never add a car model. Answer JSON only: {"1": "...", "2": "..."}"""
+TRANSLATED = {}
+
+
+def translate(names):
+    """German dealer names -> English, with the free Gemini key; unknown ones keep a tidied original."""
+    todo = sorted({n for n in names if n not in TRANSLATED})
+    for i in range(0, len(todo), 120):
+        chunk = todo[i:i + 120]
+        user = "\n".join(f"{k + 1}. {n}" for k, n in enumerate(chunk))
+        out = {}
+        for attempt in range(4):
+            try:
+                out = json.loads(gemini_client.message(TR_SYS, user, max_tokens=8000))
+                break
+            except Exception as e:
+                print(f"  translation slow ({str(e)[:60]}), retrying", flush=True)
+                time.sleep(30 * (attempt + 1))
+        for k, n in enumerate(chunk):
+            en = str(out.get(str(k + 1)) or "").strip()
+            TRANSLATED[n] = en[:200] if 2 <= len(en) <= 200 else None
+        time.sleep(8)                                    # free-tier pace
+
+
 def save(rows, sup):
+    translate([r["name"] for r in rows])
     staged = []
     for r in rows:
         make, model, ys, ye, label = r["fit"]
         staged.append({
-            "id": str(uuid.uuid4()), "name": nice(r["name"])[:300], "description": None,
+            "id": str(uuid.uuid4()), "name": (TRANSLATED.get(r["name"]) or nice(r["name"]))[:300],
+            "description": f"Genuine Porsche part {r['number']}. Porsche catalogue name: {r['name']}",
             "category_text": None, "item_type": "part", "brand_text": make, "model_text": model,
             "part_numbers": [r["number"]],
             "specifications": {"price": r["price"], "currency": "EUR", "condition": r["condition"],
                                "in_stock": True, "ships_to": "EU, UK, Norway, Switzerland",
-                               "fit_source": f"Porsche part number type {r['number'][:3]} = {label}"},
+                               "name_original": r["name"], "fit_source": f"Porsche part number type {r['number'][:3]} = {label}"},
             "fitments": [{"brand": make, "model": model, "year_start": ys, "year_end": ye, "confidence": 0.9,
                           "raw": f"{make} {label} (from the factory part number {r['number']})"}],
             "image_urls": [], "source_url": r["url"], "confidence": 0.9, "validation_status": "passed",
