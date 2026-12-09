@@ -103,7 +103,9 @@ def parse(page):
         cond = COND.search(row)
         out.append({"number": number, "name": name, "url": link.group(1),
                     "condition": cond.group(1).strip().lower() if cond else None,
-                    "price": float(price.replace("€", "").replace(",", "")) if price else None})
+                    # the list shows the price without VAT; the part page (where the customer lands) shows it
+                    # with Lithuanian VAT (21%), so save the page price (checked 9 Dec 2026 on 3 parts)
+                    "price": round(float(price.replace("€", "").replace(",", "")) * 1.21, 2) if price else None})
     return out
 
 
