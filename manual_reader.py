@@ -287,7 +287,7 @@ def main():
         os.environ["GEMINI_RUN_USD"] = f"{max(0.0, min(float(os.environ.get('GEMINI_RUN_USD', '8')), left)):.2f}"
         print(f"Paid Gemini: ${used:.2f} used this month; this run may spend up to ${os.environ['GEMINI_RUN_USD']}")
     limit, max_pages, dry = int(os.environ.get("MR_LIMIT", "5")), int(os.environ.get("MR_PAGES", "40")), bool(os.environ.get("MR_DRY"))
-    staged = db.select("staging_documents", "id,title,document_type,brand_text,resolved_brand_id,year_start,year_end,source_url,summary,validation_status,source_kind",
+    staged = db.select("staging_documents", "id,title,document_type,brand_text,resolved_brand_id,year_start,year_end,source_url,summary,validation_status,source_kind,holder",
                        {"validation_status": "eq.pending",
                         "source_kind": f"eq.{os.environ['MR_SOURCE']}" if os.environ.get("MR_SOURCE") else "in.(archive,supplier_pdf)"},
                        limit=50000)
@@ -305,6 +305,19 @@ def main():
     mk = lambda r: bnames.get(r.get("resolved_brand_id")) or r.get("brand_text") or ""
     staged.sort(key=lambda r: (order.get(r.get("document_type"), 9) > 1, demand_makes.tier(mk(r)),
                                order.get(r.get("document_type"), 9), rank[r["id"]], demand_makes.rank(mk(r))))
+    # 9 Dec 2026: catalogues read before today were read only on their 40-120 busiest pages. Once the queue is
+    # empty, go back and read the rest of their pages (pages that already have lines are skipped).
+    if not os.environ.get("MR_NO_FINISH"):
+        old = db.select("document_files", "document_id", {"file_type": "eq.archive_text", "ocr_status": "eq.done"}, limit=5000)
+        old_ids = {r["document_id"] for r in old}
+        if old_ids:
+            again = db.select("staging_documents", "id,title,document_type,brand_text,resolved_brand_id,year_start,year_end,"
+                              "source_url,summary,validation_status,source_kind,holder,promoted_id",
+                              {"validation_status": "eq.passed", "document_type": "in.(parts catalogue,interchange manual)"}, limit=5000)
+            again = [dict(r, _finish=r["promoted_id"]) for r in again if r.get("promoted_id") in old_ids]
+            again.sort(key=lambda r: (demand_makes.tier(mk(r)), demand_makes.rank(mk(r))))
+            staged += again
+            print(f"{len(staged) - len(again)} new manuals waiting; {len(again)} read earlier only in part, to finish after them")
     done = 0
     for s in staged:
         if done >= limit:
@@ -327,6 +340,9 @@ def main():
         scored = sorted(range(len(pages)), key=lambda i: -len(NUMBERISH.findall(pages[i].upper())))[:max_pages]
         kept, dropped, by = [], 0, ""
         todo_pages = [i for i in sorted(scored) if len(NUMBERISH.findall(pages[i].upper())) >= 5]
+        if s.get("_finish"):               # finishing an earlier read: skip pages that already gave lines
+            have = {r["page"] for r in db.select("manual_lines", "page", {"document_id": f"eq.{s['_finish']}"}, limit=100000)}
+            todo_pages = [i for i in todo_pages if i + 1 not in have]
         if todo_pages and not os.environ.get("MR_NO_ROWS") and not is_pdf:
             try:
                 rebuilt = archive_rows(ident, meta, set(todo_pages))
@@ -401,17 +417,23 @@ def main():
         done += 1
         if dry:
             continue
+        if s.get("_finish"):
+            for j in range(0, len(kept), 500):
+                db.insert("manual_lines", [{**k, "document_id": s["_finish"]} for k in kept[j:j + 500]])
+            db.update("document_files", {"ocr_status": "done_full"}, {"document_id": f"eq.{s['_finish']}"})
+            continue
         doc = db.insert("documents", {"title": s["title"], "entry_type": "manual",
                                       "document_type": DOC_TYPE.get(s["document_type"], "parts_manual"),
                                       "brand_id": s.get("resolved_brand_id"), "year_start": s.get("year_start"),
                                       "year_end": s.get("year_end"), "summary": s.get("summary"),
                                       "keywords": [s.get("brand_text") or "", s["document_type"]],
                                       "reference_links": [s["source_url"]], "verified": False, "active": True,
-                                      "source_kind": "archive", "source_url": s["source_url"], "holder": "Internet Archive",
+                                      "source_kind": s.get("source_kind") or "archive", "source_url": s["source_url"],
+                                      "holder": s.get("holder") or ("Internet Archive" if not is_pdf else None),
                                       "permission": "public_posting"})
         doc_id = doc[0]["id"]
         db.insert("document_files", {"document_id": doc_id, "file_url": s["source_url"], "file_type": "archive_text",
-                                     "page_count": len(pages), "ocr_status": "done"})
+                                     "page_count": len(pages), "ocr_status": "done_full"})
         for j in range(0, len(kept), 500):
             db.insert("manual_lines", [{**k, "document_id": doc_id} for k in kept[j:j + 500]])
         db.update("staging_documents", {"validation_status": "passed", "promoted_id": doc_id}, {"id": f"eq.{s['id']}"})

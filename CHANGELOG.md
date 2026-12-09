@@ -5,6 +5,9 @@
 - Owner's handbooks (165) taken out of the reading queue: they carry no part numbers (marked needs_review, "skipped: owner manual").
 - The "interchange manual" queue was mostly not about vehicles: 209 of 219 were data, road, railway and similar books. They are set aside; 10 real ones stay (Hollander, Chevrolet small and big block, Chevy pickup, Fiero, Timken bearings and seals, paint codes). The finder now needs a vehicle or parts word in an interchange title and skips data/traffic/railway titles.
 - New shop_vs_parts.py + workflow (free, saves nothing): compares the part numbers in 10 shop manuals with the parts book for the same make, model and years.
+- Shop manual test result (9 pairs read; 2 had no free text): 1,628 part-number-like codes in the shop manuals, 16% already in the matching parts book. The rest were mostly special tools (Ford T-/0xxL tools, Kawasaki 57001-), sealers and greases, figure codes, label and wiring codes; only a handful per manual were real parts. Jeep factory manuals: 600-800 pages with 3-15 numbers each. So the 848 shop manuals are taken out of part-number reading (needs_review, reason recorded).
+- Catalogues read before 9 Dec (118) were read only on their 40-120 busiest pages. Once the new queue is empty, the reader goes back and reads their remaining pages (pages that already gave lines are skipped), most-searched makes first. Finished catalogues are marked ocr_status done_full.
+- Supplier catalogue PDFs are now saved with their own source and holder, not "Internet Archive".
 
 
 ## 2026-12-08 - Supplier menu job: not stopped, out of work
