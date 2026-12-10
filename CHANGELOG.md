@@ -3,6 +3,7 @@
 - Owned mistake: the 25-manual test run on 9 Dec was a dry run (the dispatch default is dry=yes), so its $2.81 of Grok reading saved nothing. Its numbers are used as a measurement only.
 - New dry=count mode measures the backlog (pages with part numbers, and how many need the AI) with no AI and nothing saved.
 - 600 shop manuals added to the Knowledge Library as links only (document_type workshop_manual, permission link_only), not read for part numbers. 248 left out: non-vehicle items caught by loose brand names (Viking sewing machines, Argus pumps, "RAM" computer memory and similar), loaders/forklifts, and duplicates.
+- Paid Gemini set up by Steve: separate billing account ("My Billing Account 1") linked only to project CPF Paid Reader, CA$50 prepaid, auto-reload off, Google monthly spend cap CA$200. Our own caps now in US$ to match: US$140 a month (about CA$195) and US$5 a run.
 - Prices re-checked on Google's pricing page: Gemini 3.1 Flash-Lite Flex is $0.125 in / $0.75 out per 1M tokens.
 
 ## 2026-12-09 - Catch up the catalogue backlog in about two weeks (Steve: up to $200 a month)

@@ -283,7 +283,7 @@ def main():
         month = datetime.date.today().replace(day=1).isoformat()
         used = sum(float(r.get("usd") or 0) for r in db.select("reader_runs", "usd",
                    {"reader": "eq.gemini paid", "run_at": f"gte.{month}"}, limit=5000))
-        left = float(os.environ.get("GEMINI_MONTH_USD", "200")) - used
+        left = float(os.environ.get("GEMINI_MONTH_USD", "140")) - used
         os.environ["GEMINI_RUN_USD"] = f"{max(0.0, min(float(os.environ.get('GEMINI_RUN_USD', '8')), left)):.2f}"
         print(f"Paid Gemini: ${used:.2f} used this month; this run may spend up to ${os.environ['GEMINI_RUN_USD']}")
     limit, max_pages, dry = int(os.environ.get("MR_LIMIT", "5")), int(os.environ.get("MR_PAGES", "40")), bool(os.environ.get("MR_DRY"))
