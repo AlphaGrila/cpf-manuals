@@ -1,0 +1,21 @@
+name: PC test reference answers (paid Gemini + Grok on the 10 test pages; saves nothing)
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pypdf
+      - env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_PAID_API_KEY: ${{ secrets.GEMINI_PAID_API_KEY }}
+          GEMINI_RUN_USD: '0.5'
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          XAI_RUN_USD: '0.5'
+        run: python tests/pc_test_reference.py 2>&1 | tee run_output.log
