@@ -1,0 +1,21 @@
+name: Manuals backlog count (no AI, saves nothing; can run beside the reader)
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pypdf
+      - env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MR_LIMIT: '400'
+          MR_PAGES: '600'
+          MR_DRY: '1'
+          MR_COUNT_ONLY: '1'
+          MR_HAIKU_USD: '0'
+        run: python -u manual_reader.py 2>&1 | tee run_output.log
