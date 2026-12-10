@@ -179,7 +179,8 @@ def reader_of(by):
 HAIKU_CAP = float(os.environ.get("MR_HAIKU_USD", "1.00"))   # most Claude may spend in one run
 GEMINI_OUT = {"hit": False}
 GROK_OUT = {"hit": False}
-PAID_OUT = {"hit": False}                                 # paid Gemini spend cap for this run reached
+PAID_OUT = {"hit": False}
+STOP_NOW = {"hit": False}                                 # run budget used up: finish saving, then stop                                 # paid Gemini spend cap for this run reached
 
 
 class BudgetStop(Exception):
@@ -233,8 +234,10 @@ def _read_piece_once(text):
         try:
             raw, by = gemini_client.paid_message(SYSTEM, user, max_tokens=8000), "text + gemini paid"
         except gemini_client.GeminiBudget as e:
+            # 10 Dec 2026 (Steve): Grok is a backup for pages Gemini can't read, not extra spending when
+            # Gemini's budget for the run is used up. The run stops here; the rest waits for the next run.
             PAID_OUT["hit"] = True
-            print(f"      {e} - Grok carries on")
+            raise BudgetStop(str(e))
         except gemini_client.GeminiUnavailable as e:
             print(f"      paid Gemini could not read this piece ({str(e)[:80]}) - Grok tries it")
     if not raw and xai_client.enabled() and not GROK_OUT["hit"]:
@@ -404,6 +407,14 @@ def main():
             again.sort(key=lambda r: (demand_makes.tier(mk(r)), demand_makes.rank(mk(r))))
             staged += again
             print(f"{len(staged) - len(again)} new manuals waiting; {len(again)} read earlier only in part, to finish after them")
+    # 10 Dec 2026 (Steve): read by collector demand, not by age. Priority 1 (supplier catalogues, high-demand
+    # vehicles of any year, classic-era catalogues of the most-collected makes) is read with paid AI now;
+    # the rest waits for free methods. MR_PRIORITY=3 reads everything.
+    import demand_models
+    want = int(os.environ.get("MR_PRIORITY", "1"))
+    held = [r for r in staged if demand_models.priority(r, mk(r)) > want]
+    staged = [r for r in staged if demand_models.priority(r, mk(r)) <= want]
+    print(f"Collector demand: {len(staged)} catalogues to read now, {len(held)} held for free methods later")
     done = 0
     COUNT = {"manuals": 0, "pages": 0, "todo": 0, "ai": 0}
     for s in staged:
@@ -479,10 +490,13 @@ def main():
                     return i, (lines, "archive text + pattern"), None
             if os.environ.get("MR_NO_AI"):
                 return i, ([], ""), "left for the AI"
+            if STOP_NOW["hit"]:
+                return i, ([], ""), "BUDGET"
             try:
                 return i, read_page(pages[i]), None
             except BudgetStop:
-                raise
+                STOP_NOW["hit"] = True          # keep what this manual has read so far; the rest is read later
+                return i, ([], ""), "BUDGET"
             except Exception as e:
                 return i, ([], ""), str(e)[:60]
 
@@ -493,8 +507,11 @@ def main():
         except BudgetStop as e:
             print(f"  STOP: {e}. Unread manuals stay in the queue for the next run.")
             break
+        partial = any(err == "BUDGET" for _, _, err in results)
         for i, (lines, by_i), err in results:
             page = pages[i]
+            if err == "BUDGET":
+                continue
             if err:
                 print(f"      page {i + 1}: could not read ({err})")
                 continue
@@ -526,7 +543,11 @@ def main():
         if s.get("_finish"):
             for j in range(0, len(kept), 500):
                 db.insert("manual_lines", [{**k, "document_id": s["_finish"]} for k in kept[j:j + 500]])
-            db.update("document_files", {"ocr_status": "done_full"}, {"document_id": f"eq.{s['_finish']}"})
+            db.update("document_files", {"ocr_status": "done" if partial else "done_full"},
+                      {"document_id": f"eq.{s['_finish']}"})
+            if partial:
+                print("  STOP: paid budget for this run used up. The rest of this manual is read next run.")
+                break
             continue
         doc = db.insert("documents", {"title": s["title"], "entry_type": "manual",
                                       "document_type": DOC_TYPE.get(s["document_type"], "parts_manual"),
@@ -540,13 +561,16 @@ def main():
         doc_id = doc[0]["id"]
         try:
             db.insert("document_files", {"document_id": doc_id, "file_url": s["source_url"], "file_type": "archive_text",
-                                         "page_count": len(pages), "ocr_status": "done_full"})
+                                         "page_count": len(pages), "ocr_status": "done" if partial else "done_full"})
         except Exception:
             db.delete("documents", {"id": f"eq.{doc_id}"})     # never leave a half-saved manual behind
             raise
         for j in range(0, len(kept), 500):
             db.insert("manual_lines", [{**k, "document_id": doc_id} for k in kept[j:j + 500]])
         db.update("staging_documents", {"validation_status": "passed", "promoted_id": doc_id}, {"id": f"eq.{s['id']}"})
+        if partial:
+            print("  STOP: paid budget for this run used up. The rest of this manual is read next run.")
+            break
     if os.environ.get("MR_COUNT_ONLY"):
         print(f"\nCOUNT TOTAL: {COUNT}")
         return
