@@ -1,4 +1,5 @@
 ## 2026-12-10 (overnight)
+- Hang fix: the free pattern reader's line pattern could spend forever on dot-leader lines ("20 pc. set ....... $16.50", Snyder's pages 85-86), which would freeze a reading run. Leaders are now squeezed to a space and lines over 200 characters skipped; all 7 Concours/Snyder's catalogues now pattern-check in under a second each.
 - The backlog count run never got past opening one broken PDF (Snyder's copy from their website): pypdf went into a repair loop and the run was cancelled at the 5h40m limit with nothing counted, which also held the first paid reading run back until 08:02 UTC. Fixes: each PDF now gets at most 3 minutes to open (then it is skipped and the run carries on); Snyder's is read from Steve's own copy; and the reader and catalogue finder print as they go (python -u), so a stuck run shows where it is stuck.
 
 ## 2026-12-09 (evening) - fixes and shop manuals in the library

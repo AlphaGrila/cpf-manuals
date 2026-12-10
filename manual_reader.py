@@ -277,7 +277,11 @@ def pattern_page(page):
     heading = " ".join(l.strip() for l in page.strip().splitlines()[:2] if l.strip())[:120]
     found, seen = [], set()
     for raw in page.splitlines():
-        raw = raw.replace("\t", " ")
+        # 10 Dec 2026: dot leaders ("20 pc. set ........ $16.50") made the line pattern try billions of ways
+        # and hang the reader. Leaders are squeezed to one space and very long lines are skipped.
+        raw = re.sub(r"(?:\s*\.){3,}", " ", raw.replace("\t", " "))
+        if len(raw) > 200:
+            continue
         m = LINE.match(raw.upper())
         if not m:
             continue
