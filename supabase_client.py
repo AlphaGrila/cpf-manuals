@@ -124,6 +124,12 @@ class SupabaseClient:
             params[k] = v
         return self._request("PATCH", f"/rest/v1/{table}", body=data, params=params) or []
 
+    def delete(self, table: str, filters: dict) -> list:
+        try:
+            return self._request("DELETE", f"/rest/v1/{table}", params=dict(filters)) or []
+        except ValueError:          # 204, empty reply
+            return []
+
     def rpc(self, function_name: str, params: dict) -> Any:
         return self._request("POST", f"/rest/v1/rpc/{function_name}", body=params)
 

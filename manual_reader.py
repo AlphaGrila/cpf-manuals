@@ -319,6 +319,7 @@ def main():
             staged += again
             print(f"{len(staged) - len(again)} new manuals waiting; {len(again)} read earlier only in part, to finish after them")
     done = 0
+    COUNT = {"manuals": 0, "pages": 0, "todo": 0, "ai": 0}
     for s in staged:
         if done >= limit:
             break
@@ -343,6 +344,20 @@ def main():
         if s.get("_finish"):               # finishing an earlier read: skip pages that already gave lines
             have = {r["page"] for r in db.select("manual_lines", "page", {"document_id": f"eq.{s['_finish']}"}, limit=100000)}
             todo_pages = [i for i in todo_pages if i + 1 not in have]
+        if os.environ.get("MR_COUNT_ONLY"):        # measure the backlog: no AI, saves nothing
+            free = sum(1 for i in todo_pages if (lambda r: len(r[0]) >= 12 and r[1] >= 0.5)(pattern_page(pages[i])))
+            COUNT["manuals"] += 1
+            COUNT["pages"] += len(pages)
+            COUNT["todo"] += len(todo_pages)
+            COUNT["ai"] += len(todo_pages) - free
+            kind = "finish" if s.get("_finish") else s.get("source_kind") or "archive"
+            COUNT.setdefault("by_" + kind, [0, 0])
+            COUNT["by_" + kind][0] += 1
+            COUNT["by_" + kind][1] += len(todo_pages) - free
+            print(f"  COUNT {kind:12} {len(pages):5} pages, {len(todo_pages):4} with part numbers, "
+                  f"{len(todo_pages) - free:4} need the AI | {s['title'][:60]}")
+            done += 1
+            continue
         if todo_pages and not os.environ.get("MR_NO_ROWS") and not is_pdf:
             try:
                 rebuilt = archive_rows(ident, meta, set(todo_pages))
@@ -432,11 +447,18 @@ def main():
                                       "holder": s.get("holder") or ("Internet Archive" if not is_pdf else None),
                                       "permission": "public_posting"})
         doc_id = doc[0]["id"]
-        db.insert("document_files", {"document_id": doc_id, "file_url": s["source_url"], "file_type": "archive_text",
-                                     "page_count": len(pages), "ocr_status": "done_full"})
+        try:
+            db.insert("document_files", {"document_id": doc_id, "file_url": s["source_url"], "file_type": "archive_text",
+                                         "page_count": len(pages), "ocr_status": "done_full"})
+        except Exception:
+            db.delete("documents", {"id": f"eq.{doc_id}"})     # never leave a half-saved manual behind
+            raise
         for j in range(0, len(kept), 500):
             db.insert("manual_lines", [{**k, "document_id": doc_id} for k in kept[j:j + 500]])
         db.update("staging_documents", {"validation_status": "passed", "promoted_id": doc_id}, {"id": f"eq.{s['id']}"})
+    if os.environ.get("MR_COUNT_ONLY"):
+        print(f"\nCOUNT TOTAL: {COUNT}")
+        return
     print(f"\nPattern reader: {STATS_P['pattern']} pages read free, {STATS_P['ai']} pages needed the AI; rows rebuilt for {STATS_P['rows']} manuals")
     if not dry and PER:
         g_usd = (gemini_client.STATS["in"] * gemini_client.PRICE[0] + gemini_client.STATS["out"] * gemini_client.PRICE[1]) / 1e6
