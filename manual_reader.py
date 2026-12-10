@@ -311,6 +311,53 @@ def pattern_page(page):
     return found, (len(found) / cand if cand else 0)
 
 
+# ── Free pattern reader for supplier catalogues (10 Dec 2026) ─────────────────
+# Supplier price lists print "PART-NO   variant . . . . pr. 78.50" under a section heading
+# ("PADDED SUN VISORS" / "69/70 COUPE"). The description is the headings plus the variant. Used only
+# when it explains at least 90% of the page's part lines; on the 10 test pages every number it found
+# was also found by paid Gemini.
+PRICE = r"\$?\s?(\d{1,4}(?:,\d{3})*\.\d\d|Disc\.?|N/?A)"
+SUP_LINE = re.compile(r"^\s*([A-Z0-9][A-Z0-9]*(?:[-/.][A-Z0-9]+){0,4})\s+(.{2,140}?)\s+(?:pr\.?|ea\.?|set\.?|kit\.?|pk\.?|ft\.?|pc\.?|pcs\.?|pair|each)?\s*" + PRICE + r"\s*_*\s*$", re.I)
+def is_heading(l):
+    t = l.strip()
+    if not (3 <= len(t) <= 70): return False
+    letters = re.sub(r"[^A-Za-z]", "", t)
+    if len(letters) < 3 or sum(c.isupper() for c in letters) / len(letters) < 0.8: return False
+    if re.search(r"\d+\.\d\d\s*$", t): return False
+    if re.match(r"^[A-Z0-9]*\d[A-Z0-9]*[-/][A-Z0-9]", t) and not re.match(r"^\d{2}\s*[/-]\s*\d{2}\b", t):
+        return False                    # starts with a part number (but "69/70 COUPE" is a heading)
+    return True
+def supplier_pattern_page(page):
+    found, seen, heads = [], set(), []
+    cand = 0
+    for raw in page.splitlines():
+        raw = re.sub(r"(?:\s*\.){2,}(?=\s*(?:pr|ea|set|kit|pk|ft|pc|pcs|pair|each)?\.?\s*\$?\d)", " ", re.sub(r"(?:\s*\.){3,}", " ", raw.replace("\t", " "))).rstrip()
+        if len(raw) > 200 or not raw.strip():
+            continue
+        m = SUP_LINE.match(raw)
+        if m:
+            cand += 1
+            pn, rest = m.group(1), m.group(2).strip(" ,.-")
+            key = re.sub(r"[^A-Z0-9]", "", pn.upper())
+            if not re.search(r"\d", pn) or len(key) < 5 or re.fullmatch(r"(19|20)\d\d", key) or key in seen:
+                continue
+            seen.add(key)
+            head = " - ".join(h.title() for h in heads[-2:])
+            desc = (head + " - " + rest) if head else rest
+            if not re.search(r"[A-Za-z]{3}", desc):
+                continue
+            found.append({"part_number": pn, "description": desc[:200], "fits": (" ".join(heads[-2:]) or None)})
+        elif is_heading(raw):
+            # a new section title clears the old sub-heading
+            if heads and not re.search(r"\d", raw) and not re.search(r"\d", heads[-1]):
+                heads = [raw.strip()]
+            else:
+                heads = (heads + [raw.strip()])[-2:]
+        elif re.match(r"^\s*[A-Z0-9]*\d[A-Z0-9]*[-/][A-Z0-9-]+(?:\s|$)", raw) or re.match(r"^\s*[A-Z]{1,3}-\d[A-Z0-9-]+(?:\s|$)", raw):
+            cand += 1                   # a part number the pattern could not read (e.g. on a line of its own)
+    return found, (len(found) / cand if cand else 0)
+
+
 def squash(s):
     return re.sub(r"[^A-Z0-9]", "", (s or "").upper())
 
@@ -384,7 +431,8 @@ def main():
             have = {r["page"] for r in db.select("manual_lines", "page", {"document_id": f"eq.{s['_finish']}"}, limit=100000)}
             todo_pages = [i for i in todo_pages if i + 1 not in have]
         if os.environ.get("MR_COUNT_ONLY"):        # measure the backlog: no AI, saves nothing
-            free = sum(1 for i in todo_pages if (lambda r: len(r[0]) >= 12 and r[1] >= 0.5)(pattern_page(pages[i])))
+            free = sum(1 for i in todo_pages if (lambda r: len(r[0]) >= 12 and r[1] >= 0.5)(pattern_page(pages[i]))
+                       or (is_pdf and (lambda r: len(r[0]) >= 12 and r[1] >= 0.9)(supplier_pattern_page(pages[i]))))
             COUNT["manuals"] += 1
             COUNT["pages"] += len(pages)
             COUNT["todo"] += len(todo_pages)
@@ -425,6 +473,10 @@ def main():
             lines, share = pattern_page(pages[i])
             if len(lines) >= 12 and share >= 0.5:          # the pattern explains this page: no AI needed
                 return i, (lines, "archive text + pattern"), None
+            if is_pdf:
+                lines, share = supplier_pattern_page(pages[i])
+                if len(lines) >= 12 and share >= 0.9:
+                    return i, (lines, "archive text + pattern"), None
             if os.environ.get("MR_NO_AI"):
                 return i, ([], ""), "left for the AI"
             try:
