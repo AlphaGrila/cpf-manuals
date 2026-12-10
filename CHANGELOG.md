@@ -1,3 +1,10 @@
+## 2026-12-09 (evening) - fixes and shop manuals in the library
+- Bug fix: the new "done_full" status broke saving (the database only allowed pending/processing/done/failed/not_applicable). The 23:42 UTC run crashed after reading East Coast Chevy and left an empty document row; that row was removed and the allowed list widened. A failed save now removes its half-saved document.
+- Owned mistake: the 25-manual test run on 9 Dec was a dry run (the dispatch default is dry=yes), so its $2.81 of Grok reading saved nothing. Its numbers are used as a measurement only.
+- New dry=count mode measures the backlog (pages with part numbers, and how many need the AI) with no AI and nothing saved.
+- 600 shop manuals added to the Knowledge Library as links only (document_type workshop_manual, permission link_only), not read for part numbers. 248 left out: non-vehicle items caught by loose brand names (Viking sewing machines, Argus pumps, "RAM" computer memory and similar), loaders/forklifts, and duplicates.
+- Prices re-checked on Google's pricing page: Gemini 3.1 Flash-Lite Flex is $0.125 in / $0.75 out per 1M tokens.
+
 ## 2026-12-09 - Catch up the catalogue backlog in about two weeks (Steve: up to $200 a month)
 - Paid Gemini key added as a reader (GEMINI_PAID_API_KEY, a separate Google project with billing). Order is now: free pattern reader, free Gemini, paid Gemini on Google's Flex tier (half price, about 0.2 cents a page with gemini-3.1-flash-lite), then Grok as backup. Unused until the key is added.
 - Spending limits: $7 a run on paid Gemini, and a $200 monthly ceiling worked out from reader_runs before each run. The reader runs twice a day (12:47am and 12:47pm Pacific), never two at once.
