@@ -66,6 +66,16 @@ def archive_text(identifier):
 def pdf_text(url):
     """A supplier's catalogue PDF as page texts joined by form feeds (9 Dec 2026). Free: pypdf, no OCR."""
     import io
+    # Catalogues Steve downloaded by hand (the supplier's site blocks robots or the file is too big) are kept
+    # as page texts in catalog_texts/ (9 Dec 2026), listed in catalog_texts/index.json by their web address.
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalog_texts")
+    try:
+        local = json.load(open(os.path.join(here, "index.json"))).get(url)
+    except Exception:
+        local = None
+    if local:
+        import gzip
+        return gzip.open(os.path.join(here, local), "rt", encoding="utf-8").read()
     from pypdf import PdfReader
     data = get(url, cap=80_000_000)
     reader = PdfReader(io.BytesIO(data))
@@ -225,8 +235,19 @@ def _read_piece_once(text):
         raw, by = claude.message(MODEL_CLASSIFIER, SYSTEM, user, max_tokens=8000), "archive text + haiku"
     raw = re.sub(r"^```(json)?|```$", "", raw.strip()).strip()
     data = json.loads(raw)
-    lines = data if isinstance(data, list) else data.get("lines", [])
-    return [l for l in lines if isinstance(l, dict)], by
+    lines = [l for l in (data if isinstance(data, list) else data.get("lines", [])) if isinstance(l, dict)]
+    # 9 Dec 2026 test: paid Gemini (Flex) once answered a page full of part numbers with nothing. When that
+    # happens Grok gets a second look, so a page is not lost.
+    if (not lines and by == "text + gemini paid" and len(NUMBERISH.findall(text.upper())) >= 15
+            and xai_client.enabled() and not GROK_OUT["hit"]):
+        try:
+            raw2 = re.sub(r"^```(json)?|```$", "", xai_client.message(SYSTEM, user, max_tokens=8000).strip()).strip()
+            d2 = json.loads(raw2)
+            lines = [l for l in (d2 if isinstance(d2, list) else d2.get("lines", [])) if isinstance(l, dict)]
+            by = "text + grok"
+        except Exception:
+            pass
+    return lines, by
 
 
 # ── Free pattern reader (no AI) ─────────────────────────────────────────────

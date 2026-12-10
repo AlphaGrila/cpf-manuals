@@ -4,6 +4,8 @@
 - New dry=count mode measures the backlog (pages with part numbers, and how many need the AI) with no AI and nothing saved.
 - 600 shop manuals added to the Knowledge Library as links only (document_type workshop_manual, permission link_only), not read for part numbers. 248 left out: non-vehicle items caught by loose brand names (Viking sewing machines, Argus pumps, "RAM" computer memory and similar), loaders/forklifts, and duplicates.
 - Paid Gemini set up by Steve: separate billing account ("My Billing Account 1") linked only to project CPF Paid Reader, CA$50 prepaid, auto-reload off, Google monthly spend cap CA$200. Our own caps now in US$ to match: US$140 a month (about CA$195) and US$5 a run.
+- Reader quality test with the new paid key (20 dense catalogue pages, same check for all): free Gemini kept 1,022 lines, Grok 1,004, paid Gemini (3.1 Flash-Lite, Flex) 987 - it left one page empty, otherwise matched free Gemini. Paid Gemini cost $0.060 for the 20 pages (0.3 cents a page on these dense pages) against Grok's $0.176; 24 seconds a page (Flex is slower). New safeguard: a page full of part numbers that paid Gemini returns empty gets a second read by Grok.
+- Concours Parts (6 catalogues) and Snyder's (Model T/A, 263 pages) downloaded by Steve: page texts kept in catalog_texts/ (pdf_text uses them by web address), vehicle years set (Snyder's 1909-1931). Supplier catalogue years from 2000 on were edition years, not vehicle years: cleared on 43 rows, and supplier_catalogs.py no longer reads them.
 - Prices re-checked on Google's pricing page: Gemini 3.1 Flash-Lite Flex is $0.125 in / $0.75 out per 1M tokens.
 
 ## 2026-12-09 - Catch up the catalogue backlog in about two weeks (Steve: up to $200 a month)

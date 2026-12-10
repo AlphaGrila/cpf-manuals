@@ -117,7 +117,8 @@ def main():
                     continue
                 seen.add(url)
                 one = sup["makes"][0] if len(sup["makes"]) == 1 else None
-                years = [int(y) for y in re.findall(r"\b(19[0-9]{2}|20[0-2][0-9])\b", label + " " + url)]
+                # 9 Dec 2026: years from 2000 on are the catalogue's edition year ("2026 catalog"), not the cars it covers
+                years = [int(y) for y in re.findall(r"\b(19[0-9]{2})\b", label + " " + url)]
                 rows.append({"title": f"{sup['name']}: {label}"[:300], "entry_type": "document",
                              "document_type": "parts catalogue",
                              "brand_text": one or (", ".join(sup["makes"][:4]) or "Several makes"),
