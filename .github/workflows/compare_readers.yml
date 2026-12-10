@@ -1,4 +1,4 @@
-name: Catalogue reader test - Grok vs free Gemini (run by hand, saves nothing)
+name: Catalogue reader test - free Gemini vs Grok vs paid Gemini (run by hand, saves nothing)
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +19,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           XAI_RUN_USD: '1'
+          GEMINI_PAID_API_KEY: ${{ secrets.GEMINI_PAID_API_KEY }}
+          GEMINI_RUN_USD: '1'
           CR_MANUALS: ${{ github.event.inputs.manuals }}
           CR_PAGES: ${{ github.event.inputs.pages }}
         run: python compare_readers.py 2>&1 | tee run_output.log

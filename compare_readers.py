@@ -1,4 +1,5 @@
-"""Side-by-side test: Grok vs the free Gemini reader on the same catalogue pages (9 Dec 2026). Saves nothing.
+"""Side-by-side test of the catalogue readers on the same pages (9 Dec 2026). Saves nothing.
+Readers: free Gemini, Grok, and (when GEMINI_PAID_API_KEY is set) paid Gemini on the Flex tier.
 
 For CR_MANUALS manuals (parts catalogues, most-searched makes first; supplier PDFs and Archive books),
 takes the CR_PAGES most parts-heavy pages of each, reads every page with both models, applies the same
@@ -7,6 +8,7 @@ lines each kept, plus lines only one of them found.
 """
 import os
 import re
+import time
 
 os.environ.setdefault("MR_HAIKU_USD", "0")
 import gemini_client
@@ -38,12 +40,20 @@ def ask(fn, page):
     return out
 
 
+SECS = {}
+READERS = [("free Gemini", gemini_client.message), ("Grok", xai_client.message)]
+if gemini_client.paid_enabled():
+    READERS.append(("paid Gemini", gemini_client.paid_message))
+if os.environ.get("CR_ONLY"):
+    READERS = [r for r in READERS if r[0] in os.environ["CR_ONLY"].split(",")]
+
+
 def main():
     import demand_makes
     docs = db.select("staging_documents", "id,title,source_url,source_kind,brand_text,document_type",
                      {"validation_status": "eq.pending", "document_type": "eq.parts catalogue"}, limit=2000)
     docs.sort(key=lambda d: (demand_makes.tier(d.get("brand_text")), d.get("source_kind") != "supplier_pdf"))
-    tot = {"grok": 0, "gemini": 0, "both": 0, "pages": 0}
+    tot = {"pages": 0}
     used = 0
     for d in docs:
         if used >= N:
@@ -63,21 +73,31 @@ def main():
         used += 1
         print(f"\n{d['brand_text'][:20]:20} {d['title'][:70]}")
         for i in best:
-            try:
-                g = kept(ask(gemini_client.message, pages[i]), pages[i])
-            except Exception as e:
-                g = set(); print(f"    page {i + 1}: Gemini failed ({str(e)[:50]})")
-            try:
-                x = kept(ask(xai_client.message, pages[i]), pages[i])
-            except Exception as e:
-                x = set(); print(f"    page {i + 1}: Grok failed ({str(e)[:50]})")
-            tot["grok"] += len(x); tot["gemini"] += len(g); tot["both"] += len(x & g); tot["pages"] += 1
-            print(f"    page {i + 1}: Grok {len(x)} lines, Gemini {len(g)} lines, both {len(x & g)}"
-                  + (f"; only Grok e.g. {sorted(x - g)[:3]}" if x - g else "")
-                  + (f"; only Gemini e.g. {sorted(g - x)[:3]}" if g - x else ""))
-    print(f"\nTOTAL over {tot['pages']} pages: Grok {tot['grok']} checked lines, Gemini {tot['gemini']}, found by both {tot['both']}")
+            got = {}
+            for name, fn in READERS:
+                t0 = time.time()
+                try:
+                    got[name] = kept(ask(fn, pages[i]), pages[i])
+                except Exception as e:
+                    got[name] = None
+                    print(f"    page {i + 1}: {name} failed ({str(e)[:60]})")
+                SECS[name] = SECS.get(name, 0) + time.time() - t0
+            ok = {k: v for k, v in got.items() if v is not None}
+            union = set().union(*ok.values()) if ok else set()
+            tot["pages"] += 1
+            for k, v in ok.items():
+                tot.setdefault(k, [0, 0, 0])
+                tot[k][0] += len(v); tot[k][1] += len(union - v); tot[k][2] += 1
+            print(f"    page {i + 1}: " + ", ".join(f"{k} {len(v)}" for k, v in ok.items())
+                  + f" (all readers together {len(union)})")
+    print(f"\nTOTAL over {tot['pages']} pages (checked lines = part number and a description word found on the page):")
+    for k in [n for n, _ in READERS]:
+        if k in tot:
+            kept_n, missed, n = tot[k]
+            print(f"  {k:12} read {n} pages, kept {kept_n} lines, missed {missed} lines another reader found, {SECS.get(k, 0) / max(1, n):.1f} s a page")
     print(xai_client.summary())
     print(gemini_client.summary())
+    print(gemini_client.paid_summary())
 
 
 if __name__ == "__main__":
