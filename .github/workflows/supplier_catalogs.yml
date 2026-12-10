@@ -20,4 +20,4 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SC_SUPPLIERS: ${{ github.event.inputs.suppliers || '200' }}
           SC_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
-        run: python supplier_catalogs.py 2>&1 | tee run_output.log
+        run: python -u supplier_catalogs.py 2>&1 | tee run_output.log

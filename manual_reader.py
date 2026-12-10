@@ -77,14 +77,28 @@ def pdf_text(url):
         import gzip
         return gzip.open(os.path.join(here, local), "rt", encoding="utf-8").read()
     from pypdf import PdfReader
+    import signal
     data = get(url, cap=80_000_000)
-    reader = PdfReader(io.BytesIO(data))
-    pages = []
-    for pg in reader.pages[:600]:
-        try:
-            pages.append(pg.extract_text() or "")
-        except Exception:
-            pages.append("")
+
+    # 10 Dec 2026: a broken PDF (Snyder's, from their site) sent pypdf into a repair loop that never ended and
+    # held up a whole run for 5 hours. Each PDF now gets at most 3 minutes; past that it is skipped.
+    def _stop(*_):
+        raise TimeoutError("PDF took over 3 minutes to open - skipped")
+    old = signal.signal(signal.SIGALRM, _stop)
+    signal.alarm(180)
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        pages = []
+        for pg in reader.pages[:600]:
+            try:
+                pages.append(pg.extract_text() or "")
+            except TimeoutError:
+                raise
+            except Exception:
+                pages.append("")
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
     return "\f".join(pages)
 
 

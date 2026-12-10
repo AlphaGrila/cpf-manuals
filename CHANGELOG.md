@@ -1,3 +1,6 @@
+## 2026-12-10 (overnight)
+- The backlog count run never got past opening one broken PDF (Snyder's copy from their website): pypdf went into a repair loop and the run was cancelled at the 5h40m limit with nothing counted, which also held the first paid reading run back until 08:02 UTC. Fixes: each PDF now gets at most 3 minutes to open (then it is skipped and the run carries on); Snyder's is read from Steve's own copy; and the reader and catalogue finder print as they go (python -u), so a stuck run shows where it is stuck.
+
 ## 2026-12-09 (evening) - fixes and shop manuals in the library
 - Bug fix: the new "done_full" status broke saving (the database only allowed pending/processing/done/failed/not_applicable). The 23:42 UTC run crashed after reading East Coast Chevy and left an empty document row; that row was removed and the allowed list widened. A failed save now removes its half-saved document.
 - Owned mistake: the 25-manual test run on 9 Dec was a dry run (the dispatch default is dry=yes), so its $2.81 of Grok reading saved nothing. Its numbers are used as a measurement only.
