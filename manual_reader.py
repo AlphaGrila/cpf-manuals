@@ -410,6 +410,15 @@ def main():
     # 10 Dec 2026 (Steve): read by collector demand, not by age. Priority 1 (supplier catalogues, high-demand
     # vehicles of any year, classic-era catalogues of the most-collected makes) is read with paid AI now;
     # the rest waits for free methods. MR_PRIORITY=3 reads everything.
+    # 10 Dec 2026: read only the newest edition of a supplier's catalogue (Pat Wilson's posted 2023 and 2025)
+    import editions
+    sup_all = db.select("staging_documents", "id,holder,source_url,title,validation_status",
+                        {"source_kind": "eq.supplier_pdf", "validation_status": "in.(pending,passed)"}, limit=50000)
+    old_ed = editions.older(sorted(sup_all, key=lambda r: r["validation_status"] != "passed"))
+    if old_ed:
+        n0 = len(staged)
+        staged = [r for r in staged if r.get("_finish") or r["id"] not in old_ed]
+        print(f"Older editions or repeat links skipped: {n0 - len(staged)}")
     import demand_models
     want = int(os.environ.get("MR_PRIORITY", "1"))
     held = [r for r in staged if demand_models.priority(r, mk(r)) > want]

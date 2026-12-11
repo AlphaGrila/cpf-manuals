@@ -28,7 +28,7 @@ HREF = re.compile(r'<a\b[^>]*?href\s*=\s*["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', r
 PAGE_HINT = re.compile(r"(?i)catalog|catalogue|katalog|download|brochure|price.?list|literature")
 PDF_HINT = re.compile(r"(?i)catalog|catalogue|katalog|parts|price.?list|pricelist|spares")
 NOT_CAT = re.compile(r"(?i)terms|privacy|warranty|return|invoice|credit|application|order.?form|instruction|install|"
-                     r"manual-install|flyer|menu|policy|resume|job")
+                     r"manual-install|flyer|menu|policy|resume|job|previous edition|prior edition|old(er)? (edition|catalog)")
 N = int(os.environ.get("SC_SUPPLIERS") or 200)
 DRY = bool(os.environ.get("SC_DRY"))
 
@@ -105,16 +105,33 @@ def main():
     done = set(json.loads(prog[0]["setting_value"] or "{}").get("done", [])) if prog else set()
     todo = [s for s in sups if s["id"] not in done][:N]
     print(f"Supplier catalogues: {len(sups)} live suppliers, {len(done)} already looked at; reading {len(todo)} now")
-    seen = {r["source_url"] for r in db.select("staging_documents", "source_url", limit=200000) if r.get("source_url")}
+    staged_rows = db.select("staging_documents", "source_url,holder", limit=200000)
+    seen = {r["source_url"] for r in staged_rows if r.get("source_url")}
+    # 10 Dec 2026: newest edition only - skip a PDF when the same supplier already has this catalogue in the
+    # same or a newer edition (catalog2023.pdf vs catalog2025.pdf), or the same file under www./no-www.
+    import editions
+    have = {}
+    for r in staged_rows:
+        if r.get("source_url") and r.get("holder"):
+            k = (r["holder"], editions.key(r["source_url"]))
+            have[k] = max(have.get(k, 0), editions.year(r["source_url"]))
     rows = []
     with ThreadPoolExecutor(8) as ex:
         for sup, pdfs, err in ex.map(pdfs_for, todo):
             done.add(sup["id"])
             if pdfs:
                 print(f"  {sup['name'][:45]:45} {len(pdfs)} catalogue PDF(s)  [{', '.join(sup['makes'][:3])}]")
+            newest = {}
             for url, label in pdfs:
-                if url in seen:
+                k = editions.key(url)
+                if k not in newest or editions.year(url, label) > editions.year(*newest[k]):
+                    newest[k] = (url, label)
+            pdfs = list(newest.values())
+            for url, label in pdfs:
+                k = (sup["name"], editions.key(url))
+                if url in seen or (k in have and have[k] >= editions.year(url, label)):
                     continue
+                have[k] = editions.year(url, label)
                 seen.add(url)
                 one = sup["makes"][0] if len(sup["makes"]) == 1 else None
                 # 9 Dec 2026: years from 2000 on are the catalogue's edition year ("2026 catalog"), not the cars it covers
