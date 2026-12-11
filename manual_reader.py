@@ -169,6 +169,8 @@ def rows_text(words):
 
 
 STATS_P = {"pattern": 0, "ai": 0, "rows": 0}
+YEAR_PN = re.compile(r"^\s*(?:19|20)\d{2}(\s*[-/]\s*(?:19|20)?\d{2})?\s*$")
+
 # per reader: pages, lines kept, lines dropped by the check, seconds (Steve, 9 Dec 2026: compare Grok and Gemini)
 PER = {}
 
@@ -533,6 +535,9 @@ def main():
             for ln in lines:
                 pn, desc = (ln.get("part_number") or "").strip(), (ln.get("description") or "").strip()
                 ok = len(squash(pn)) >= 4 and squash(pn) in sq and any(w in words for w in re.findall(r"[a-z]{4,}", desc.lower()))
+                # 10 Dec 2026: a year or year range ("1958-1960") is the fit, not a part number (Pat Wilson's catalogue)
+                if YEAR_PN.match(pn) and (YEAR_PN.match(pn).group(1) or pn in (ln.get("fits") or "") + " " + desc):
+                    ok = False
                 if not ok:
                     dropped += 1
                     st["dropped"] += 1
