@@ -75,7 +75,7 @@ INTERCHANGE_NOT = re.compile(r"\b(data|information|traffic|freight|railway|tape|
 
 
 def search(q, rows, page=1):
-    params = [("q", q + " AND mediatype:(texts)"), ("rows", str(rows)), ("page", str(page)), ("output", "json")] + \
+    params = [("q", q + " AND mediatype:(texts) AND -collection:(inlibrary) AND -collection:(printdisabled)"), ("rows", str(rows)), ("page", str(page)), ("output", "json")] + \
              [("fl[]", f) for f in ("identifier", "title", "year", "date", "licenseurl", "rights", "imagecount")]
     url = API + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "CollectorPartsFinder/1.0 (manuals library)"})
