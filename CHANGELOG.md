@@ -1,3 +1,6 @@
+## 2026-12-14 - Picker probe fix
+- Weekly picker probe (menu_probe.yml) crashed saving: rows with no picker had two extra fields, and a batch save needs the same fields on every row. All rows now carry them (empty where not read).
+
 ## 2026-12-10 (afternoon) - Newest catalogue edition only
 - New editions.py: two PDFs from the same supplier whose file names match once the edition year is taken out (catalog2023.pdf / catalog2025.pdf, or the same file under www. and no-www.) are one catalogue; only the newest is read. Model-year ranges in names (2005-2014-mustang) are kept, so they are not mixed up.
 - Years are not part numbers: 1,212 saved lines whose "part number" was a year or year range (1958-1960) were deleted - 930 of the 1,030 Pat Wilson's lines, 221 Midwest Early Ford, 25 Joe's, 28 Lang's and a few others. The reader now drops such lines.

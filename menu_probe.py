@@ -64,6 +64,10 @@ def main():
             # no vehicle picker on the home page: nothing for the menu reader to read, so it is
             # not left counted as "waiting" in the daily report
             r["menus_read_at"], r["models_found"] = now, 0
+    # 14 Dec 2026: every row in one insert must have the same keys (PostgREST "All object keys must match")
+    for r in out:
+        r.setdefault("menus_read_at", None)
+        r.setdefault("models_found", None)
     for i in range(0, len(out), 200):
         db.insert("supplier_menu_probe", out[i:i + 200])
     tally = {}
