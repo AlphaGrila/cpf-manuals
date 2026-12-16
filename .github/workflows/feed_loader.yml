@@ -52,7 +52,7 @@ jobs:
           FL_SUPPLIERS: ${{ github.event.inputs.suppliers || '400' }}
           FL_ONLY: ${{ github.event.inputs.only }}
           FL_RELOAD: ${{ github.event.inputs.reload == 'yes' && '1' || '' }}
-          FL_SMALL: ${{ github.event.inputs.small || '2000' }}   # 15 Dec: shops up to 2,000 products only until Steve decides on database space (6.9 of 8 GB)
+          FL_SMALL: ${{ github.event.inputs.small || '100000' }}   # 15 Dec pm: Steve approved the extra database space; all sizes load again
           FL_SLOW: ${{ github.event.inputs.slow == 'yes' && '1' || '' }}
           FL_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
         run: python -u feed_loader.py
