@@ -1,5 +1,7 @@
 """Side-by-side test of the catalogue readers on the same pages (9 Dec 2026). Saves nothing.
 Readers: free Gemini, Grok, and (when GEMINI_PAID_API_KEY is set) paid Gemini on the Flex tier.
+16 Dec 2026: also Steve's PC (Gemma, free) when CR_PC=yes. The PC gets smaller pieces (CR_PC_PIECE characters,
+default 2,500) because it allows itself 170 s per answer.
 
 For CR_MANUALS manuals (parts catalogues, most-searched makes first; supplier PDFs and Archive books),
 takes the CR_PAGES most parts-heavy pages of each, reads every page with both models, applies the same
@@ -13,6 +15,7 @@ import time
 os.environ.setdefault("MR_HAIKU_USD", "0")
 import gemini_client
 import manual_reader as mr
+import pc_client
 import xai_client
 from supabase_client import db
 
@@ -30,10 +33,18 @@ def kept(lines, page):
     return out
 
 
+PC_PIECE = int(os.environ.get("CR_PC_PIECE") or 2500)
+
+
+def pc_message(system, user, max_tokens=8000):
+    return pc_client.message(system, user, max_tokens=min(max_tokens, 4000), kind="catalogue reader test")
+
+
 def ask(fn, page):
     out = []
-    for i in range(0, min(len(page), 12000), 6000):
-        raw = fn(mr.SYSTEM, "Page text:\n\n" + page[i:i + 6100], max_tokens=8000)
+    piece = PC_PIECE if fn is pc_message else 6000
+    for i in range(0, min(len(page), 12000), piece):
+        raw = fn(mr.SYSTEM, "Page text:\n\n" + page[i:i + piece + 100], max_tokens=8000)
         raw = re.sub(r"^```(json)?|```$", "", raw.strip()).strip()
         data = mr.json.loads(raw)
         out += [l for l in (data if isinstance(data, list) else data.get("lines", [])) if isinstance(l, dict)]
@@ -44,6 +55,8 @@ SECS = {}
 READERS = [("free Gemini", gemini_client.message), ("Grok", xai_client.message)]
 if gemini_client.paid_enabled():
     READERS.append(("paid Gemini", gemini_client.paid_message))
+if os.environ.get("CR_PC", "").lower() in ("yes", "1", "true"):
+    READERS.append(("PC", pc_message))
 if os.environ.get("CR_ONLY"):
     READERS = [r for r in READERS if r[0] in os.environ["CR_ONLY"].split(",")]
 
@@ -98,6 +111,7 @@ def main():
     print(xai_client.summary())
     print(gemini_client.summary())
     print(gemini_client.paid_summary())
+    print(pc_client.summary())
 
 
 if __name__ == "__main__":
