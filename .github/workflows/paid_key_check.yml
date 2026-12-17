@@ -1,0 +1,17 @@
+name: Paid Google key check - one tiny request, prints Google's answer (costs a fraction of a cent)
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          K: ${{ secrets.GEMINI_PAID_API_KEY }}
+        run: |
+          if [ -z "$K" ]; then echo "paid key: NOT SET"; exit 0; fi
+          for m in gemini-3.5-flash-lite gemini-2.5-flash-lite; do
+            echo "== $m"
+            curl -s -X POST "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$K" \
+              -H 'Content-Type: application/json' -d '{"contents":[{"parts":[{"text":"Say OK"}]}]}' | head -c 900; echo
+          done
