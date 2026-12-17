@@ -1,0 +1,40 @@
+name: Manuals library - PC lane (smaller catalogues of makes other than Ford and Chevrolet, read by Steve's PC, free)
+
+# 16 Dec 2026 (Steve): "use the PC for the smaller ones that are not Ford or Chevy. It can just chug along doing
+# that once it's finished doing its other tasks." The PC answers agent questions first; this queue waits for it.
+# The main run (manual_reader.yml) takes Ford, Chevrolet and catalogues with 100+ parts pages, so they never overlap.
+on:
+  schedule:
+    - cron: '13 1,7,13,19 * * *'     # four runs a day of up to about 5.5 hours: the PC is kept busy around the clock
+  workflow_dispatch:
+    inputs:
+      limit: {description: 'How many catalogues', default: '50'}
+      dry: {description: 'Report only, save nothing (yes/no)', default: 'no'}
+
+concurrency:
+  group: manual-reader-pc
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pypdf
+      - name: Run
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MR_LANE: pc
+          MR_BIG: '100'
+          CPF_USE_PC: 'yes'
+          CPF_PC_WAIT: '200'
+          MR_THREADS: '1'            # the PC answers one question at a time
+          MR_HAIKU_USD: '0'          # never paid AI in this lane
+          MR_LIMIT: ${{ github.event.inputs.limit || '50' }}
+          MR_PAGES: '600'
+          MR_DRY: ${{ github.event.inputs.dry == 'yes' && '1' || '' }}
+        run: timeout 20400 python -u manual_reader.py 2>&1 | tee run_output.log

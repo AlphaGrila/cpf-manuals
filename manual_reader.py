@@ -176,9 +176,16 @@ PER = {}
 
 
 def reader_of(by):
-    return "grok" if "grok" in by else "gemini paid" if "gemini paid" in by else "gemini" if "gemini" in by else "haiku" if "haiku" in by else "pattern" if "pattern" in by else "other"
+    return "pc" if "+ pc" in by else "grok" if "grok" in by else "gemini paid" if "gemini paid" in by else "gemini" if "gemini" in by else "haiku" if "haiku" in by else "pattern" if "pattern" in by else "other"
 
 HAIKU_CAP = float(os.environ.get("MR_HAIKU_USD", "1.00"))   # most Claude may spend in one run
+# 16 Dec 2026 (Steve): two lanes that never read the same catalogue.
+#   main: Ford and Chevrolet catalogues, and any catalogue with MR_BIG or more parts pages -> free Google key, then paid Google
+#   pc:   the smaller catalogues of other makes -> Steve's PC (Gemma, free), one page at a time, in the background
+LANE = os.environ.get("MR_LANE", "main")
+BIG = int(os.environ.get("MR_BIG", "100"))
+FIRST_MAKES = {"ford", "chevrolet", "chevy"}
+PC_PIECE = 2500                                   # the PC allows itself 170 s an answer, so it gets smaller pieces
 GEMINI_OUT = {"hit": False}
 GROK_OUT = {"hit": False}
 PAID_OUT = {"hit": False}
@@ -192,8 +199,9 @@ class BudgetStop(Exception):
 def read_page(text):
     """Pages are read in pieces of about 6,000 characters: fewer calls, answers never cut off."""
     out, by = [], ""
-    for i in range(0, min(len(text), 12000), 6000):
-        lines, by = read_piece(text[i:i + 6100])
+    step = PC_PIECE if LANE == "pc" else 6000
+    for i in range(0, min(len(text), 12000), step):
+        lines, by = read_piece(text[i:i + step + 100])
         out += lines
     return out, by
 
@@ -214,6 +222,15 @@ def read_piece(text, depth=0):
 def _read_piece_once(text):
     user = "Page text:\n\n" + text
     raw, by = None, "archive text + gemini"
+    if LANE == "pc":                                  # PC lane: the PC only; when it is off or busy, stop and carry on next run
+        import pc_client
+        try:
+            raw, by = pc_client.message(SYSTEM, user, max_tokens=4000, kind="catalogue page"), "text + pc"
+        except pc_client.PCUnavailable as e:
+            raise BudgetStop(f"PC not available ({str(e)[:60]})")
+        raw = re.sub(r"^```(json)?|```$", "", raw.strip()).strip()
+        data = json.loads(raw)
+        return [l for l in (data if isinstance(data, list) else data.get("lines", [])) if isinstance(l, dict)], by
     # 9 Dec 2026 side-by-side test (20 pages): Gemini kept 746 checked lines, Grok 717 (714 the same), so the
     # free Gemini allowance is used first each night and Grok (paid, prepaid credit) carries on when it runs out.
     if gemini_client.enabled() and not GEMINI_OUT["hit"]:
@@ -452,6 +469,10 @@ def main():
         if s.get("_finish"):               # finishing an earlier read: skip pages that already gave lines
             have = {r["page"] for r in db.select("manual_lines", "page", {"document_id": f"eq.{s['_finish']}"}, limit=100000)}
             todo_pages = [i for i in todo_pages if i + 1 not in have]
+        first = (mk(s) or "").strip().lower() in FIRST_MAKES
+        mine = (first or len(todo_pages) >= BIG) if LANE == "main" else (not first and len(todo_pages) < BIG)
+        if not mine:                                  # the other lane reads this one
+            continue
         if os.environ.get("MR_COUNT_ONLY"):        # measure the backlog: no AI, saves nothing
             free = sum(1 for i in todo_pages if (lambda r: len(r[0]) >= 12 and r[1] >= 0.5)(pattern_page(pages[i]))
                        or (is_pdf and (lambda r: len(r[0]) >= 12 and r[1] >= 0.9)(supplier_pattern_page(pages[i]))))
@@ -591,13 +612,13 @@ def main():
     print(f"\nPattern reader: {STATS_P['pattern']} pages read free, {STATS_P['ai']} pages needed the AI; rows rebuilt for {STATS_P['rows']} manuals")
     if not dry and PER:
         g_usd = (gemini_client.STATS["in"] * gemini_client.PRICE[0] + gemini_client.STATS["out"] * gemini_client.PRICE[1]) / 1e6
-        cost = {"grok": xai_client.spent(), "gemini": 0.0, "gemini paid": gemini_client.paid_spent(), "haiku": claude.spent_usd, "pattern": 0.0}
+        cost = {"pc": 0.0, "grok": xai_client.spent(), "gemini": 0.0, "gemini paid": gemini_client.paid_spent(), "haiku": claude.spent_usd, "pattern": 0.0}
         try:
             db.insert("reader_runs", [{"reader": r, "pages": v["pages"], "lines_kept": v["kept"], "lines_dropped": v["dropped"],
                                        "seconds": round(v["secs"], 1), "usd": round(cost.get(r, 0.0), 4), "manuals": done,
                                        "model": (xai_client.STATS["model"] if r == "grok" else gemini_client.MODEL if r == "gemini"
                                                  else gemini_client.PAID_MODEL if r == "gemini paid"
-                                                 else None)} for r, v in PER.items()])
+                                                 else "PC (Gemma)" if r == "pc" else None)} for r, v in PER.items()])
         except Exception as e:
             print(f"  (could not save reader stats: {str(e)[:80]})")
         print("Reader comparison this run: " + "; ".join(

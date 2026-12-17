@@ -1,3 +1,9 @@
+## 2026-12-16 - Manuals reader in two lanes: Google for Ford, Chevrolet and big catalogues; Steve's PC for the rest
+- Steve (16 Dec): prepay CA$50 on the paid Google key for the larger catalogues; his PC reads the smaller ones that are not Ford or Chevrolet, in the background, after its other tasks.
+- manual_reader.py: MR_LANE main (Ford, Chevrolet, or 100+ parts pages; free Google key, then paid Google, Grok as backup) or pc (the rest; PC only, pieces of about 2,500 characters, one page at a time; stops for the run when the PC is off). The two lanes never take the same catalogue.
+- New workflow manual_reader_pc.yml, four runs a day on this public repository (no GitHub cost). Reader stats record the PC as reader "pc".
+- Side-by-side test on 20 pages (16 Dec): free Google kept 889 checked lines at 10 s a page; the PC kept 882 at 156 s a page (about 550 pages a day if it did nothing else).
+
 ## 2026-12-14 - Picker probe fix
 - Weekly picker probe (menu_probe.yml) crashed saving: rows with no picker had two extra fields, and a batch save needs the same fields on every row. All rows now carry them (empty where not read).
 

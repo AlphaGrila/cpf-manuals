@@ -48,6 +48,8 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}      # Grok reads first when set (Steve, 9 Dec 2026)
           XAI_RUN_USD: '5'                              # most one nightly run may spend on Grok (about 850 pages, 7-9 catalogues; $50 credit lasts ~10 nights)
           MR_THREADS: '8'
+          MR_LANE: main              # Ford, Chevrolet and catalogues with 100+ parts pages; the PC lane takes the rest (16 Dec 2026)
+          MR_BIG: '100'
           MR_HAIKU_USD: '0'          # no paid Claude backup: free Gemini only
           MR_SOURCE: ${{ github.event.inputs.source }}
           MR_LIMIT: ${{ github.event.inputs.limit || '50' }}
