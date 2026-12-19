@@ -44,7 +44,7 @@ MAX_TOKENS = 16000 if MENU else 3000
 SYSTEM = """You read one web page from a classic / collector vehicle parts shop and list the parts for sale on it.
 Copy ONLY what the page text says. Never guess or invent anything.
 Return JSON: {"items": [{"name": "...", "part_numbers": ["..."], "price": 12.5 or null, "currency": "USD" or null,
-"in_stock": true/false/null, "vehicles": "makes, models and years the page says it fits, or null",
+"in_stock": true/false/null, "vehicles": "makes, models, series and years the page says it fits, copied word for word from the page's fit lines (e.g. 'Model: Giulietta 750 & 101', 'Suitable for 1967-72 C10'), or null. Do not shorten it to the word in the product title.",
 "link": "the product's own link if the page lists several products, else null"}]}
 Rules:
 - One entry per part offered for sale. A page with no parts for sale (home, about, blog, category with no
@@ -69,7 +69,33 @@ def page_text(page, final):
     title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
     img = re.search(r'(?i)<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', page)
     t = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", STRIP.sub(" ", page)))).strip()
+    # 18 Dec 2026 (Steve): the page's own fit lines ("Model: Giulietta 750 & 101", "Suitable for ...") often sit
+    # after 9,000 characters of menus, so they were cut off and the reader fell back on the title word ("Spider").
+    # Put them first so they are always read.
+    fits = fit_lines(t)
+    if fits:
+        t = "FIT LINES ON THIS PAGE: " + " | ".join(fits) + " || " + t
     return (html.unescape(title.group(1)).strip() if title else ""), t[:TEXT_CHARS], links, (img.group(1) if img else None)
+
+
+FIT_LINE = re.compile(r"(?i)\b(models?|fits?|fitment|suitable for|applications?|compatible with|to fit|for use on|"
+                      r"vehicles?|years?)\s*:?\s+([^|.;]{3,160}?)"
+                      r"(?=\s+(?:models?\b|fits?\b|suitable for|applications?\b|compatible with|add to (?:cart|basket)|"
+                      r"buy now|quantity|price|sku\b|description|share|in stock|out of stock|£|\$|€)|[|.;]|$)")
+
+
+def fit_lines(text):
+    """The page's own 'Model: ... / Fits ... / Suitable for ...' lines, word for word (at most 6)."""
+    out = []
+    for m in FIT_LINE.finditer(text or ""):
+        line = (m.group(1) + " " + m.group(2)).strip()
+        if m.group(1).lower() in ("vehicle", "vehicles", "year", "years", "model", "models") and ":" not in m.group(0):
+            continue                     # "Model" / "Year" only count as a label ("Model: ...")
+        if line not in out:
+            out.append(line)
+        if len(out) >= 6:
+            break
+    return out
 
 
 def numbers_in(text):

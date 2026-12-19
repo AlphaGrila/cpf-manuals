@@ -74,3 +74,6 @@
 - Same 10 catalogue pages as the 9 Dec reference run. Checked part numbers kept: PC 334, paid Gemini 350, Grok 338. Part numbers not on the page: 0.
 - 880.8 seconds for 10 pages = 88 s a page, about 327 pages in an 8-hour night. With thinking on, page 1 came back empty after 262 s (all output spent thinking), so thinking must be off.
 - Test files: C:\Users\Walsh\classic-car-parts\pc_test (START_PC_TEST.bat, run_pc_test.ps1). Bionic's local server is http://localhost:1235/v1.
+
+## 18 Dec 2026 - Page reader keeps the page's fit lines
+- ai_reader.py: fit lines ("Model: ...", "Fits ...", "Suitable for ...", "Application", "Compatible with") are pulled to the top of the page text before the 9,000-character cut, and the reader is asked to copy them word for word into vehicles (model_text). Found by Steve: Alfastop "Spider Front Inner Wing" page says "Model: Guilia 101 Series, Giulietta 750 & 101" but was saved as just "Spider".
