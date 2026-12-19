@@ -44,7 +44,7 @@ MAX_TOKENS = 16000 if MENU else 3000
 SYSTEM = """You read one web page from a classic / collector vehicle parts shop and list the parts for sale on it.
 Copy ONLY what the page text says. Never guess or invent anything.
 Return JSON: {"items": [{"name": "...", "part_numbers": ["..."], "price": 12.5 or null, "currency": "USD" or null,
-"in_stock": true/false/null, "vehicles": "makes, models, series and years the page says it fits, copied word for word from the page's fit lines (e.g. 'Model: Giulietta 750 & 101', 'Suitable for 1967-72 C10'), or null. Do not shorten it to the word in the product title.",
+"in_stock": true/false/null, "vehicles": "makes, models, series and years the page says it fits, copied word for word from the page's fit lines and fitment table rows (e.g. 'Model: Giulietta 750 & 101', 'Suitable for 1967-72 C10', 'Alfa Romeo | Spider (105 / 115) | 1970 - 1984'), joined with ' | ', or null. Keep every table row. Do not shorten it to the word in the product title.",
 "link": "the product's own link if the page lists several products, else null"}]}
 Rules:
 - One entry per part offered for sale. A page with no parts for sale (home, about, blog, category with no
@@ -72,14 +72,54 @@ def page_text(page, final):
     # 18 Dec 2026 (Steve): the page's own fit lines ("Model: Giulietta 750 & 101", "Suitable for ...") often sit
     # after 9,000 characters of menus, so they were cut off and the reader fell back on the title word ("Spider").
     # Put them first so they are always read.
-    fits = fit_lines(t)
+    # 18 Dec 2026: JavaScript shops (Wix, Shopify) keep the description - with its "Model:" line - in the
+    # page's product data, not the visible text; fitment tables give make | model | series | years per row
+    fits = fit_lines(hidden_text(page) + " || " + t)
+    rows = fit_tables(page)
+    if rows:
+        fits += ["table: " + r for r in rows]
     if fits:
         t = "FIT LINES ON THIS PAGE: " + " | ".join(fits) + " || " + t
     return (html.unescape(title.group(1)).strip() if title else ""), t[:TEXT_CHARS], links, (img.group(1) if img else None)
 
 
+TABLE_ROW = re.compile(r"(?is)<tr[^>]*>(.*?)</tr>")
+CELL = re.compile(r"(?is)<t[dh][^>]*>(.*?)</t[dh]>")
+YEARS = re.compile(r"\b(19[2-9]\d|20[0-3]\d)\b")
+JSON_DESC = re.compile(r'"(?:description|descriptionHtml|body_html|plainDescription)"\s*:\s*"((?:[^"\\]|\\.){10,20000})"')
+META_DESC = re.compile(r'(?is)<meta[^>]+(?:name|property)=["\'](?:og:)?description["\'][^>]+content=["\']([^"\']+)')
+
+
+def fit_tables(page):
+    """Rows of the page's fitment table that hold a year, word for word (at most 25)."""
+    out = []
+    for row in TABLE_ROW.findall(page or ""):
+        cells = [html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c))).strip() for c in CELL.findall(row)]
+        line = " ".join(c for c in cells if c)
+        if len([c for c in cells if c]) >= 2 and YEARS.search(line) and len(line) < 200 and line not in out:
+            out.append(line)
+        if len(out) >= 25:
+            break
+    return out
+
+
+def hidden_text(page):
+    """The product data's description and the meta description, as plain words."""
+    out = []
+    for raw in JSON_DESC.findall(page or ""):
+        try:
+            t = json.loads('"' + raw + '"')
+        except ValueError:
+            continue
+        t = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " | ", t))).strip()
+        if t and t not in out:
+            out.append(t)
+    out += [html.unescape(m) for m in META_DESC.findall(page or "")]
+    return " || ".join(out)
+
+
 FIT_LINE = re.compile(r"(?i)\b(models?|fits?|fitment|suitable for|applications?|compatible with|to fit|for use on|"
-                      r"vehicles?|years?)\s*:?\s+([^|.;]{3,160}?)"
+                      r"vehicles?|years?|compatible alfas|compatible vehicles)\s*:?\s+([^|.;]{3,160}?)"
                       r"(?=\s+(?:models?\b|fits?\b|suitable for|applications?\b|compatible with|add to (?:cart|basket)|"
                       r"buy now|quantity|price|sku\b|description|share|in stock|out of stock|£|\$|€)|[|.;]|$)")
 
@@ -87,9 +127,11 @@ FIT_LINE = re.compile(r"(?i)\b(models?|fits?|fitment|suitable for|applications?|
 def fit_lines(text):
     """The page's own 'Model: ... / Fits ... / Suitable for ...' lines, word for word (at most 6)."""
     out = []
-    for m in FIT_LINE.finditer(text or ""):
+    text = re.sub(r"(?i)\(\s*some models\s*\)", " ", text or "")
+    for m in FIT_LINE.finditer(text):
         line = (m.group(1) + " " + m.group(2)).strip()
-        if m.group(1).lower() in ("vehicle", "vehicles", "year", "years", "model", "models") and ":" not in m.group(0):
+        if m.group(1).lower() in ("vehicle", "vehicles", "year", "years", "model", "models", "application",
+                                  "applications", "fitment") and not re.match(r"(?i)" + re.escape(m.group(1)) + r"\s*:", m.group(0)):
             continue                     # "Model" / "Year" only count as a label ("Model: ...")
         if line not in out:
             out.append(line)
@@ -134,7 +176,7 @@ def checked(item, text, links, page_url, title="", list_page=False):
     cur = (item.get("currency") or "")[:3].upper() or None
     return {"name": name[:300], "price": price, "currency": cur if price is not None else cur,
             "in_stock": item.get("in_stock") if isinstance(item.get("in_stock"), bool) else None,
-            "vehicles": (item.get("vehicles") or "")[:300] or None, "skus": pns, "url": url}
+            "vehicles": (item.get("vehicles") or "")[:2000] or None, "skus": pns, "url": url}
 
 
 def read_site(probe, sup, known, sc, budget, stats):

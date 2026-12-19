@@ -77,3 +77,4 @@
 
 ## 18 Dec 2026 - Page reader keeps the page's fit lines
 - ai_reader.py: fit lines ("Model: ...", "Fits ...", "Suitable for ...", "Application", "Compatible with") are pulled to the top of the page text before the 9,000-character cut, and the reader is asked to copy them word for word into vehicles (model_text). Found by Steve: Alfastop "Spider Front Inner Wing" page says "Model: Guilia 101 Series, Giulietta 750 & 101" but was saved as just "Spider".
+- Same day: also reads JavaScript shops' hidden product description (Wix, Shopify) and fitment table rows (make | model | series | years); keeps up to 2,000 characters of fit text (was 300).
