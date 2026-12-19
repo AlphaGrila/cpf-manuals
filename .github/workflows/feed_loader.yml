@@ -4,7 +4,7 @@ name: Feed loader - Shopify / WooCommerce catalogues (free, no AI)
 on:
   schedule:
     - cron: '37 6 * * *'        # nightly 10:37pm Pacific: next catalogues, smallest first, 5-hour budget
-    - cron: '37 18 * * *'       # and 10:37am Pacific (4 Dec 2026: twice a day to clear 1.6 million waiting products)
+    - cron: '37 12 * * *'   # 4:37am Pacific - moved 19 Dec 2026 (Steve): heavy jobs run 9pm-7am Pacific so daytime searches stay fast
   workflow_dispatch:
     inputs:
       slow:

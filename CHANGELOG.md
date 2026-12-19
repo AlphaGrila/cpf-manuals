@@ -78,3 +78,6 @@
 ## 18 Dec 2026 - Page reader keeps the page's fit lines
 - ai_reader.py: fit lines ("Model: ...", "Fits ...", "Suitable for ...", "Application", "Compatible with") are pulled to the top of the page text before the 9,000-character cut, and the reader is asked to copy them word for word into vehicles (model_text). Found by Steve: Alfastop "Spider Front Inner Wing" page says "Model: Guilia 101 Series, Giulietta 750 & 101" but was saved as just "Spider".
 - Same day: also reads JavaScript shops' hidden product description (Wix, Shopify) and fitment table rows (make | model | series | years); keeps up to 2,000 characters of fit text (was 300).
+
+## 19 Dec 2026 - Heavy jobs moved to night (Steve)
+- Searches were timing out because the database (about 2 GB of memory for 12 GB of data) loses the search data from memory while heavy jobs run. Steve chose the free option for now (bigger database at launch). Timers moved into 9pm-7am Pacific: ai_reader 8:23am -> 9:23pm, feed_loader 10:37am -> 4:37am (its other run stays at 10:37pm), jsonld_loader 5:17am -> 10:17pm, manual_reader 12:47pm -> 5:47am (other run 12:47am stays), price_refresh pages 7:11am -> 5:11am (shop feeds 1:41am stay). manual_reader_pc keeps its times (needs Steve's PC on).
