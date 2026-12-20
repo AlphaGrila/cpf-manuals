@@ -81,3 +81,6 @@
 
 ## 19 Dec 2026 - Heavy jobs moved to night (Steve)
 - Searches were timing out because the database (about 2 GB of memory for 12 GB of data) loses the search data from memory while heavy jobs run. Steve chose the free option for now (bigger database at launch). Timers moved into 9pm-7am Pacific: ai_reader 8:23am -> 9:23pm, feed_loader 10:37am -> 4:37am (its other run stays at 10:37pm), jsonld_loader 5:17am -> 10:17pm, manual_reader 12:47pm -> 5:47am (other run 12:47am stays), price_refresh pages 7:11am -> 5:11am (shop feeds 1:41am stay). manual_reader_pc keeps its times (needs Steve's PC on).
+
+## 19 Dec 2026 - Catalogue downloads with spaces in the address (Steve: why did catalogue reading drop?)
+- Not the PC: in every PC-lane run the PC answered all its pages (0 missed, about 22-48 s a page). But about half the catalogues failed to download before reaching it: supplier links with spaces ("/files/Trade Pricelist 2026.pdf", "/190 Catalog.pdf") gave "URL can't contain control characters". manual_reader.get() now encodes the address. Other failures (sites sending a web page instead of the PDF, broken PDFs) are unchanged.

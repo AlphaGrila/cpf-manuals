@@ -42,6 +42,10 @@ NUMBERISH = re.compile(r"\b(?=[A-Z0-9.\- ]{4,20}\b)(?=[^ ]*\d)[A-Z0-9]{1,5}[-. ]
 
 def get(url, cap=8_000_000, tries=4):
     import time
+    import urllib.parse
+    # 19 Dec 2026: suppliers' catalogue links often have spaces ("/files/Trade Pricelist 2026.pdf"); unencoded they
+    # failed with "URL can't contain control characters", about half the PC lane's catalogues every run
+    url = urllib.parse.quote(url.strip(), safe=":/?#[]@!$&'()*+,;=%~")
     req = urllib.request.Request(url, headers={"User-Agent": "CollectorPartsFinder/1.0 (manuals library)"})
     for n in range(tries):          # the Archive sometimes drops the connection; try again
         try:
