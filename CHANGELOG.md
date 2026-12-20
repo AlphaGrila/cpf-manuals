@@ -84,3 +84,11 @@
 
 ## 19 Dec 2026 - Catalogue downloads with spaces in the address (Steve: why did catalogue reading drop?)
 - Not the PC: in every PC-lane run the PC answered all its pages (0 missed, about 22-48 s a page). But about half the catalogues failed to download before reaching it: supplier links with spaces ("/files/Trade Pricelist 2026.pdf", "/190 Catalog.pdf") gave "URL can't contain control characters". manual_reader.get() now encodes the address. Other failures (sites sending a web page instead of the PDF, broken PDFs) are unchanged.
+
+## 19 Dec 2026 (late) - Vehicle menu browser: lists of makes or years are not models
+- Two shops' menus were saved as "models" under every make: Classic 2 Current Fabrication's list of makes
+  (Acura, Audi, BMW ...) and pre60s' years (1929, 1930, 1931). 1,433 such rows had their make link
+  cleared in the database (copy kept in menu_cleanup_20261219; nothing deleted).
+- menu_browser.py now skips a menu list when half or more of it is make names, years or headings such
+  as "Automotive Brand", and drops single years and headings from model lists. Single make names in a
+  real model list are kept (Rambler, Imperial are real models).

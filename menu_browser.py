@@ -99,6 +99,9 @@ async def read_site(browser, sup, url, bnorm, models, only_brand=None):
                         continue
                     before = base_opts.get(s["i"], [])
                     opts = [x for x in s["opts"] if not re.match(r"(?i)^(-+|select|choose|all|any|model|--)", x)]
+                    if not_models(opts):                 # a list of makes or years, not models (19 Dec 2026)
+                        continue
+                    opts = [x for x in opts if not_model_word(x) is False]
                     if len(opts) >= 1 and opts != before and opts != last:   # unchanged list = menu did not refresh
                         last = opts
                         for x in opts:
@@ -106,6 +109,22 @@ async def read_site(browser, sup, url, bnorm, models, only_brand=None):
                                           "option_text": x[:120], "page_url": url,
                                           "on_our_list": norm(x) in models.get(b["id"], set())})
                         break
+
+        def not_model_word(x, makes_too=False):
+            """True when an option is a year or a heading such as 'Automotive Brand' (and, for the
+            whole-list test only, a make name: single make names are kept, as Rambler or Imperial
+            are real models)."""
+            t = x.strip()
+            return bool((makes_too and norm(t) in bnorm) or re.fullmatch(r"(18|19|20)\d\d", t)
+                        or re.fullmatch(r"(?i)(automotive )?(brand|make|marque|year)s?", t))
+
+        def not_models(opts):
+            """A whole list of makes or of years is not a model list (19 Dec 2026: one shop's make list
+            and another's years were saved as models under every make)."""
+            if not opts:
+                return False
+            bad = sum(1 for x in opts if not_model_word(x, makes_too=True))
+            return bad >= max(1, 0.5 * len(opts))
 
         base_opts = {s["i"]: s["opts"] for s in sels}
         make_sel = find_make(sels)
@@ -139,6 +158,9 @@ async def read_site(browser, sup, url, bnorm, models, only_brand=None):
                             if s2["i"] == year_sel["i"] or is_years(s2["opts"]) or not re.search(r"(?i)model", s2["name"] or ""):
                                 continue
                             opts = [x for x in s2["opts"] if not re.match(r"(?i)^(-+|select|choose|all|any|model|--)", x)]
+                            if not_models(opts):
+                                continue
+                            opts = [x for x in opts if not_model_word(x) is False]
                             for x in opts:
                                 found.append({"supplier_id": sup["id"], "brand_id": only_brand, "kind": "model",
                                               "option_text": x[:120], "page_url": url,
