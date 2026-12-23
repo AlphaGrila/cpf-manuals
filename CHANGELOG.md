@@ -92,3 +92,6 @@
 - menu_browser.py now skips a menu list when half or more of it is make names, years or headings such
   as "Automotive Brand", and drops single years and headings from model lists. Single make names in a
   real model list are kept (Rambler, Imperial are real models).
+
+## 23 Dec 2026 - Grok reader switched off (Steve)
+- manual_reader.yml: XAI_API_KEY is now empty, so the nightly reader no longer uses Grok. Steve chose not to top up the $50 Grok credit (about $12 left); paid Gemini already reads the same pages at about a third of the cost, and pages it cannot read wait for the next run. compare_readers.yml and pc_test_reference.yml (run by hand only) are unchanged.
