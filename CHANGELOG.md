@@ -95,3 +95,17 @@
 
 ## 23 Dec 2026 - Grok reader switched off (Steve)
 - manual_reader.yml: XAI_API_KEY is now empty, so the nightly reader no longer uses Grok. Steve chose not to top up the $50 Grok credit (about $12 left); paid Gemini already reads the same pages at about a third of the cost, and pages it cannot read wait for the next run. compare_readers.yml and pc_test_reference.yml (run by hand only) are unchanged.
+
+## 24 Dec 2026 - Price refresh split into 7 daily slices, small saves (Steve)
+- Cause of the 22-23 Dec failures: price_refresh.py saved 500 prices per database call, matching them by web address; for a
+  big shop one call took longer than the database's 8-second limit ("statement timeout"), and that single error stopped the
+  whole run. On days it did run, the 5-hour limit covered only about 1/3 of the 1,085 feed shops (2.9 million listings).
+- Feeds: each night now does 1/7 of the feed shops (fixed split by supplier id, so every shop is refreshed once a week).
+  Workflow inputs: slice (blank = today, 0-6, or all) and cycle (7, or 14 for two weeks).
+- Prices are saved 250 at a time, matched by listing id (fast). A slow batch is split in half and retried; a batch that
+  still fails is reported and skipped, never stopping the run.
+- Database: cpf_refresh_prices accepts listing ids and may run up to 30 seconds; cpf_record_rechecks 30 seconds;
+  cpf_listings_to_recheck now picks listings not tried for 7 days (was 28).
+- Pages: the 5:11am run never ran in "pages" mode because the workflow checked for the old 7:11am schedule; fixed. It now
+  aims at 1/7 of the other suppliers' 124,600 listings per day (was 1/28); what does not fit in the time limit waits for
+  the next day, oldest first.

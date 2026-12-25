@@ -1,4 +1,4 @@
-name: Price refresh - shop feeds nightly, other suppliers' pages a quarter per week (free, no AI)
+name: Price refresh - 1/7 of shop feeds and 1/7 of other suppliers' pages each day, all prices weekly (free, no AI)
 on:
   schedule:
     - cron: '41 9 * * *'     # feeds, 1:41am Pacific
@@ -6,7 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode: {description: 'feeds or pages', default: 'feeds'}
-      limit: {description: 'pages mode: listings this run (blank = 1/28 of all)', default: ''}
+      limit: {description: 'pages mode: listings this run (blank = 1/7 of all)', default: ''}
+      slice: {description: 'feeds mode: blank = today''s 1/7, a number 0-6, or all', default: ''}
+      cycle: {description: 'days for a full pass over all feed shops (7 or 14)', default: '7'}
 concurrency: {group: price-refresh, cancel-in-progress: false}
 jobs:
   run:
@@ -19,7 +21,9 @@ jobs:
       - env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          PR_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '11 15 * * *' && 'pages' || 'feeds') }}
+          PR_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '11 13 * * *' && 'pages' || 'feeds') }}
           PR_LIMIT: ${{ github.event.inputs.limit }}
+          PR_SLICE: ${{ github.event.inputs.slice }}
+          PR_CYCLE: ${{ github.event.inputs.cycle || '7' }}
           PR_MINUTES: '310'
         run: python price_refresh.py
